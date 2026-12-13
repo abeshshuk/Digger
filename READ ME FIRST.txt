@@ -90,7 +90,8 @@ IF SOMETHING GOES WRONG
 
 
 UPDATING OR REMOVING
-- To update: quit Digger and replace everything in the Digger folder. Your library, likes,
+- To update: Digger checks for new versions itself. When one is out, "Update available" shows on
+  the left: click it, then Update now. (Or Settings > Check for updates.) Your library, likes,
   settings and Soulseek login live separately in Music/Digger Library, so they're kept.
 - To remove: quit Digger, delete the Digger folder and Music/Digger Library, and in Terminal run
     launchctl bootout gui/$(id -u)/local.digger.slskd
