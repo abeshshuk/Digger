@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Digger">
+<meta name="theme-color" content="#111110">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="icon" type="image/png" href="/static/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Digger</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<nav id="rail" aria-label="Main">
+  <div class="rbrand">DIGGER</div>
+  <button class="rnav on" data-go="dig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg><span>Dig</span></button>
+  <button class="rnav" data-go="web"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="12" cy="11" r="2"/><path d="M7 7l3.5 3M17 7l-3.5 3M12 13v4"/></svg><span>DJ web</span></button>
+  <button class="rnav" data-go="dl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg><span>Downloads</span><b id="rail-dl" class="rn"></b></button>
+  <button class="rnav" data-go="sl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg><span>Soulseek</span><b id="rail-msg" class="rb"></b></button>
+  <button class="rnav" data-go="set"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span></button>
+  <button class="rupd" id="rail-update" hidden title="A new version of Digger is out: click to see what's new and update"><span class="dot"></span><b>Update available</b><span id="rail-update-v"></span></button>
+  <button class="rstat" id="rail-share" title="Sharing on Soulseek: click for its settings">
+    <span class="rs1"><span class="dot"></span><b id="rail-share-t">Sharing</b></span>
+    <span class="rs2" id="rail-share-s"></span>
+    <span class="rbar" hidden><i></i></span>
+  </button>
+</nav>
+<header id="top">
+  <div class="brand">DIGGER</div>
+  <div class="seg" id="mode">
+    <button data-mode="local" class="on" title="Your database">Library</button>
+    <button data-mode="live" title="Search Discogs directly">Discogs</button>
+    <button data-mode="bc" title="Browse Bandcamp by tags (styles), format and sort">Bandcamp</button>
+  </div>
+  <div id="qwrap"><input id="q" type="search" placeholder="Search artist, title, label, cat no   ( / )" autocomplete="off">
+    <button id="btn-hist" class="ghost" title="Search history (H)" aria-label="Search history"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+    <button id="btn-import" class="ghost" title="Paste a Discogs seller, list, collection, label… or a YouTube playlist/channel (I)">＋ Link</button>
+    <div id="hist" class="hidden"><div class="hh"><b>Searches</b><div class="spacer"></div><button class="tiny" id="hist-save" title="Save the search you're on now">★ Save this search</button><button class="tiny ghost" id="hist-clear">Clear recent</button></div><div id="hist-list"></div></div></div>
+  <div class="spacer"></div>
+  <span id="count" class="muted"></span>
+  <button id="btn-filters" class="phone-only" title="Filters">Filters</button>
+  <button id="share-pill" class="ghost" title="Sharing on Soulseek"><span class="dot"></span><span id="share-txt">Sharing</span></button>
+  <button id="btn-msg" class="ghost" title="Soulseek messages" aria-label="Soulseek messages"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg> <span id="msg-count"></span></button>
+  <button id="btn-dl" title="Downloads">⤓ <span id="dl-count">0</span></button>
+  <button id="btn-help" class="ghost" title="Keyboard shortcuts (?)">?</button>
+  <button id="btn-settings" class="ghost" title="Settings">⚙</button>
+</header>
+
+<section id="filters">
+  <div class="f not-bc not-ia"><select id="country" title="Country of release"><option value="">Any country</option></select></div>
+  <div class="f not-ia"><select id="genre" title="Discogs genre (broad); styles are the finer labels inside it"><option value="">Any genre</option></select></div>
+  <div class="f styles">
+    <div id="style-chips" class="chips"></div>
+    <input id="style-in" list="style-list" placeholder="+ style" autocomplete="off">
+    <datalist id="style-list"></datalist>
+    <button id="style-mode" class="tiny not-bc not-ia" title="Match any or all chosen styles">any</button>
+    <div id="nostyle-chips" class="chips not-bc"></div>
+    <input id="nostyle-in" class="not-bc" list="style-list" placeholder="− exclude" autocomplete="off" title="Leave out records tagged with this style (e.g. Electro House)">
+  </div>
+  <div class="f not-bc"><label>Year</label><input id="year_from" class="yr" placeholder="from"><span class="muted">–</span><input id="year_to" class="yr" placeholder="to"></div>
+  <div class="f not-bc not-ia"><input id="label" placeholder="Label"></div>
+  <div class="f not-bc"><input id="artist" placeholder="Artist"></div>
+  <div class="f bc-only" title="Bandcamp's own orders. Styles and genre are used as Bandcamp tags, and a record must have all of them">
+    <select id="bc_sort"><option value="top">Best-selling</option><option value="new">New arrivals</option><option value="rand">Surprise me</option></select>
+    <select id="bc_format"><option value="">All formats</option><option value="digital">Digital</option><option value="vinyl">Vinyl</option><option value="cd">CD</option><option value="cassette">Cassette</option></select>
+  </div>
+  <div class="f ia-only" title="Subject tags are the Archive's own (uploaders type them, so they're loose): a record must have all of them. The search box takes Archive syntax too, e.g. collection:georgeblood">
+    <select id="ia_coll" title="Collection">
+      <option value="">All music (no audiobooks, podcasts or radio)</option>
+      <option value="78rpm">78rpm records (Great 78 Project)</option>
+      <option value="etree">Live Music Archive</option>
+      <option value="netlabels">Netlabels</option>
+      <option value="audio_music">Music, Arts &amp; Culture</option>
+      <option value="opensource_audio">Community Audio</option>
+    </select>
+    <select id="ia_sort"><option value="downloads">Most downloaded</option><option value="new">Newly added</option><option value="old">Oldest first</option><option value="newest">Newest first</option></select>
+  </div>
+  <div class="f live-only ia-too">
+    <select id="hide" title="Leave out records you've already liked a track from">
+      <option value="">Include liked</option>
+      <option value="liked">Hide liked</option>
+      <option value="seen">Hide liked &amp; played</option>
+    </select>
+  </div>
+  <div class="f local-only">
+    <select id="dl" title="Records with a liked track whose download is in this state">
+      <option value="">Any download state</option>
+      <option value="downloaded">Liked &amp; downloaded</option>
+      <option value="not_downloaded">Liked, not downloaded</option>
+      <option value="never">Liked, never queued</option>
+      <option value="queued">Liked, in the queue</option>
+      <option value="check">Liked, to check</option>
+      <option value="notfound">Liked, not found</option>
+      <option value="failed">Liked, failed</option>
+      <option value="wrong">Liked, wrong track (stopped)</option>
+    </select>
+  </div>
+  <div class="f local-only">
+    <select id="status">
+      <option value="all">Played or not</option>
+      <option value="unplayed">Unplayed</option>
+      <option value="liked">Liked</option>
+      <option value="not_liked">Not liked</option>
+      <option value="played">Played</option>
+      <option value="downloaded">Downloaded</option>
+      <option value="liked_not_downloaded">Liked, not downloaded</option>
+      <option value="skipped">Has skipped videos</option>
+    </select>
+  </div>
+  <div class="f local-only">
+    <select id="order">
+      <option value="shuffle">Shuffle</option>
+      <option value="year">Year ↑</option>
+      <option value="year_desc">Year ↓</option>
+      <option value="artist">Artist</option>
+      <option value="label">Label / cat no</option>
+      <option value="added">Recently added</option>
+      <option value="liked_new">Liked — newest first</option>
+      <option value="liked_old">Liked — oldest first</option>
+      <option value="played_new">Recently played</option>
+      <option value="wanted">Most wanted</option>
+      <option value="rating">Top rated</option>
+    </select>
+    <button id="reshuffle" class="tiny" title="New shuffle">⟳</button>
+  </div>
+  <div class="f local-only"><select id="source"><option value="">All sources</option></select></div>
+  <div class="f live-only">
+    <select id="format"><option value="Vinyl">Vinyl</option><option value="">Any format</option><option value="CD">CD</option><option value="File">File</option><option value="Cassette">Cassette</option></select>
+  </div>
+  <div class="f live-only">
+    <select id="live_sort"><option value="">Relevance</option><option value="shuffle">Shuffle</option><option value="year:asc">Year ↑</option><option value="year:desc">Year ↓</option><option value="have:desc">Most owned</option><option value="want:desc">Most wanted</option></select>
+    <button id="live-reshuffle" class="tiny" title="New shuffle">⟳</button>
+  </div>
+  <div class="f local-only batch"><button id="grab-liked" class="tiny" title="Download every liked track in this view">Get liked</button><button id="grab-all" class="tiny" title="Download every release in this view">Get all</button></div>
+  <div class="f fclear"><button id="f-clear" class="tiny ghost" hidden title="Clear every filter (keeps your sort and source)">Clear filters</button></div>
+  <div id="similar-crumb" class="f hidden"><button id="similar-back" class="tiny">← back</button><span><span id="similar-kind">More like</span> <b id="similar-of"></b></span></div>
+</section>
+
+<section id="webpage" hidden aria-label="DJ web">
+  <div class="wp-side">
+    <h2>DJ web</h2>
+    <p class="muted small">Start from DJs you like. Digger lists everything they've played (MixesDB first, then NTS and Mixcloud). Who plays it on any record finds other DJs.</p>
+    <form id="wp-new" autocomplete="off">
+      <div id="wp-seeds" class="wp-seeds"></div>
+      <input id="wp-seed-in" list="wp-dj-list" placeholder="Add a DJ, press Enter" aria-label="Add a DJ">
+      <datalist id="wp-dj-list"></datalist>
+      <div class="row"><button type="submit" class="primary" id="wp-go">Run</button><button type="button" class="ghost tiny" id="wp-clear">Clear</button></div>
+    </form>
+    <h3>Runs</h3>
+    <div id="wp-runs"><p class="muted small">None yet.</p></div>
+    <details id="wp-blocked-box"><summary>Blocked DJs <span id="wp-blocked-n" class="muted"></span></summary><div id="wp-blocked"></div></details>
+  </div>
+  <div class="wp-main" id="wp-main"><div class="wp-empty muted">Add a few DJs on the left and press Run. Their records show up in seconds; everything it reads is remembered for a month.</div></div>
+  <aside class="wp-trail" id="wp-trail" hidden></aside>
+</section>
+
+<main>
+  <div id="list-wrap">
+    <div id="list"></div>
+    <div id="list-more" class="muted"></div>
+  </div>
+  <aside id="deck">
+    <div id="deck-top" class="phone-only"><button id="deck-close" class="ghost" title="Close">⌄</button><span class="muted">Now playing</span></div>
+    <div id="screen">
+      <div class="ytslot" id="slotA"><div id="yt"></div></div>
+      <div class="ytslot standby" id="slotB"><div id="yt2"></div></div>
+      <audio id="au" preload="auto"></audio>
+      <div id="screen-empty" class="muted"><span>Pick a record, or press <kbd>Enter</kbd> to start from the top</span></div>
+      <div id="local-badge" class="hidden">▶ playing your file</div>
+    </div>
+    <div id="jumppad" class="phone-only">
+      <button data-jump="-10">−10s</button>
+      <button data-jump="0.1">1</button><button data-jump="0.2">2</button><button data-jump="0.3">3</button>
+      <button data-jump="0.4">4</button><button data-jump="0.5">5</button><button data-jump="0.6">6</button>
+      <button data-jump="0.7">7</button><button data-jump="0.8">8</button><button data-jump="0.9">9</button>
+      <button data-jump="+10">+10s</button>
+    </div>
+    <div id="rel"></div>
+  </aside>
+</main>
+
+<footer id="bar">
+  <div id="np">
+    <img id="np-cover" alt="" style="visibility:hidden" onerror="this.style.visibility='hidden'">
+    <div><div id="np-title">—</div><div id="np-sub" class="muted"></div></div>
+  </div>
+  <div id="transport">
+    <button id="b-prevrel" title="Previous record (Shift+↑)">⏮</button>
+    <button id="b-prev" title="Previous track (↑) · Shift-click: previous record (Shift+↑)">◀</button>
+    <button id="b-play" class="big" title="Play / pause (Space)">▶</button>
+    <button id="b-next" title="Next track (↓) · Shift-click: next record (Shift+↓)">▶</button>
+    <button id="b-nextrel" title="Next record (Shift+↓)">⏭</button>
+  </div>
+  <div id="seek">
+    <span id="t-cur">0:00</span>
+    <div id="track"><div id="ticks"></div><div id="fill"></div><div id="knob"></div><div id="skim-zone"></div></div>
+    <span id="t-dur">0:00</span>
+  </div>
+  <div id="actions">
+    <button id="b-like" title="Like (L)">♡</button>
+    <button id="b-grab" title="Grab — download (G)">⤓</button>
+    <button id="b-src" hidden title="Play your downloaded file or the online version of this track">FILE</button>
+    <button id="b-del" hidden title="Delete this download (it goes to the Trash)" aria-label="Delete download"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button id="b-shuffle" hidden title="Shuffle (X)">⤮</button>
+    <button id="b-skim" title="Skim mode (S)">SKIM</button>
+    <button id="b-similar" title="More like this (M)">≈</button>
+    <button id="b-web" title="Who plays this track: open it in DJ web (W)" aria-label="Who plays this track"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="12" cy="11" r="2"/><path d="M7 7l3.5 3M17 7l-3.5 3M12 13v4"/></svg></button>
+    <button id="b-video" class="desk-only" title="Hide / show the video (V)" aria-label="Hide or show the video" aria-pressed="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8"/></svg></button>
+    <button id="b-mini" class="desk-only" title="Mini player: shrink Digger to just this bar, and back (Z)">▁</button>
+  </div>
+</footer>
+
+<dialog id="upd-dlg">
+  <h3>Update Digger</h3>
+  <p class="muted" id="upd-v"></p>
+  <ul id="upd-notes"></ul>
+  <p class="muted small">Your library, likes, downloads and settings aren't touched. Digger restarts by itself afterwards.</p>
+  <p id="upd-msg"></p>
+  <form method="dialog" class="row"><button type="button" id="upd-go" class="primary">Update now</button><button value="close" class="ghost">Not now</button></form>
+</dialog>
+<div id="toast"></div>
+
+<aside id="dlpanel" class="hidden">
+  <div class="dlh"><div class="dltabs"><b id="panel-title">Downloads</b><span id="tab-msg-n" hidden></span><button type="button" id="tab-dl" hidden>← Downloads</button><button type="button" id="tab-msg2" class="jb" title="Soulseek messages"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg> Messages</button></div><button id="dl-close" class="jb icon" title="Close">✕</button>
+    <span id="dl-sum" class="muted"></span>
+    <div class="dl-tools">
+      <input id="dl-q" type="search" placeholder="Search downloads" autocomplete="off" spellcheck="false" aria-label="Search downloads" title="Artist, title, release, Soulseek user or file name">
+      <select id="dl-sort" title="Order of the list">
+        <option value="">Sort: by status</option>
+        <option value="cert_low">Sort: least sure first</option>
+        <option value="cert_high">Sort: most sure first</option>
+        <option value="low_khz">Sort: needs upscaling first</option>
+      </select>
+      <select id="dl-clear" title="Take entries off this list (your files stay)">
+        <option value="">Clear from list…</option><option value="done">Finished</option><option value="failed">Not found &amp; failed</option>
+        <option value="cancelled">Cancelled</option><option value="all">Everything not in progress</option>
+        <option value="everything">Everything, and stop what's queued or running</option></select>
+      <span class="spacer"></span>
+      <button id="dl-slsk" title="Connect Digger to Soulseek, or disconnect it (e.g. to use the Soulseek app). Downloads wait while it's disconnected">Soulseek</button>
+      <button id="dl-pause">Pause</button>
+      <span class="dlmore"><button id="dl-more" class="jb icon" title="More: retry everything, find by sound" aria-haspopup="menu">⋯</button>
+        <span id="dl-more-menu" class="dlmenu" role="menu" hidden>
+          <button id="dl-retry" role="menuitem" title="Try every failed and not-found download again now">↻ Retry all failed and not found</button>
+          <button id="dl-sound" role="menuitem" hidden title="For every track that wasn't found: fetch its release (singles and EPs) and find the track in it by how it sounds">Find not found by sound</button>
+          <button id="dl-sound-check" role="menuitem" hidden title="For every file waiting to be checked: fetch its release and find the track in it by how it sounds">Find to-check by sound</button>
+        </span></span>
+    </div>
+  </div>
+  <div id="dl-tabs" class="dl-tabs" role="tablist" aria-label="Show"></div>
+  <div id="dlnow" class="hidden">
+    <div class="dn-t"><span id="dn-state"></span> <b id="dn-title"></b></div>
+    <div class="dn-bar"><i id="dn-fill"></i></div>
+    <div class="dn-s" id="dn-sub"></div>
+  </div>
+  <div id="dl-notes"></div>
+  <div class="muted dlroot" id="dl-root"></div>
+  <div id="dl-list"></div>
+  <div id="msg-view" hidden><section id="sl-share" aria-label="Sharing"></section><div id="msg-list"></div><div id="msg-thread"></div></div>
+</aside>
+
+<dialog id="welcome">
+  <div class="wbrand">DIGGER</div>
+  <ol class="wsteps" aria-label="Setup steps"><li data-s="1">Soulseek account</li><li data-s="2">Folders</li><li data-s="3">Discogs (optional)</li></ol>
+  <section class="wstep" data-step="1">
+    <h3>Your Soulseek account</h3>
+    <p class="muted">For downloading. Already on Soulseek? Use your login. If not, make up a username and password: the account is created the first time Digger logs in.</p>
+    <div class="grid2">
+      <label>Username <input id="w-user" autocomplete="off"></label>
+      <label>Password <input id="w-pass" type="password" autocomplete="off"></label>
+    </div>
+    <p class="muted" id="w-slsk-state"></p>
+  </section>
+  <section class="wstep" data-step="2" hidden>
+    <h3>Where should music go, and what will you share?</h3>
+    <p class="muted">Soulseek works because everyone shares. Digger only downloads while your folders are shared, so other people never see you as a leech.</p>
+    <label>Save downloads to <input id="w-dir" style="width:100%" placeholder="~/Music/Digger"></label>
+    <label>Also share <span class="muted">(folders of music, one per line: in Finder right-click a folder, hold ⌥ and choose Copy … as Pathname)</span>
+      <textarea id="w-share" rows="3" style="width:100%" placeholder="~/Music/Music"></textarea></label>
+    <p class="muted">Most people ask for at least 1,000 files in 50 folders. Your download folder is shared too, but it starts empty.</p>
+  </section>
+  <section class="wstep" data-step="3" hidden>
+    <h3>Discogs (optional)</h3>
+    <p class="muted">Lets Digger search all of Discogs. Get a token at
+      <a href="https://www.discogs.com/settings/developers" target="_blank">discogs.com → Settings → Developers</a> → "Generate new token", then paste it here. You can add it later in Settings.</p>
+    <label>Discogs token <input id="w-token" type="password" style="width:100%" autocomplete="off"></label>
+    <p class="muted" id="w-token-state"></p>
+  </section>
+  <form method="dialog" class="row wnav"><button type="button" id="w-back" class="ghost">Back</button><button value="skip" class="ghost">Skip for now</button>
+    <span style="flex:1"></span><button type="button" id="w-next" class="primary">Continue</button><button id="w-save" value="save" class="primary" hidden>Start digging</button></form>
+</dialog>
+
+<dialog id="choose">
+  <h3>Pick a copy yourself</h3>
+  <p class="muted" id="choose-for"></p>
+  <div id="choose-list"></div>
+  <form method="dialog" class="row"><button value="cancel" class="ghost">Close</button></form>
+</dialog>
+
+<dialog id="buy">
+  <h3>Where to buy it</h3>
+  <p class="muted" id="buy-for"></p>
+  <div id="buy-list"></div>
+  <form method="dialog" class="row"><button value="cancel" class="ghost">Close</button><button type="button" id="buy-again" class="ghost">Look again</button></form>
+</dialog>
+
+<dialog id="help">
+  <h3>Keys</h3>
+  <table>
+    <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
+    <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Jump to 10–90%</td></tr>
+    <tr><td><kbd>0</kbd></td><td>Back to the start</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Back / forward 10 s (Shift: 30 s)</td></tr>
+    <tr><td><kbd>↓</kbd> <kbd>↑</kbd> or <kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous track</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>↓</kbd> <kbd>↑</kbd> or <kbd>N</kbd> <kbd>P</kbd></td><td>Next / previous record</td></tr>
+    <tr><td><kbd>L</kbd></td><td>Like</td></tr>
+    <tr><td><kbd>G</kbd></td><td>Grab: download this track</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>G</kbd></td><td>Download the whole release</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Downloaded track: play your file or the online version</td></tr>
+    <tr><td><kbd>Delete</kbd> twice</td><td>Delete the playing track's download (it goes to the Trash)</td></tr>
+    <tr><td><kbd>S</kbd></td><td>Skim mode: each track plays a short stretch from partway in, then moves on</td></tr>
+    <tr><td><kbd>X</kbd></td><td>Shuffle: off → random records → random tracks</td></tr>
+    <tr><td><kbd>M</kbd></td><td>More like this record</td></tr>
+    <tr><td><kbd>Z</kbd></td><td>Mini player: shrink Digger to just the transport bar, and back</td></tr>
+    <tr><td><kbd>O</kbd></td><td>What the owners of this record also have</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Checking a download: switch between the original and the downloaded file (same point)</td></tr>
+    <tr><td><kbd>Y</kbd> / <kbd>W</kbd></td><td>Checking a download: it's right / wrong (try another), then the next one to check</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Play the selected record</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Search</td></tr>
+    <tr><td><kbd>H</kbd></td><td>Search history</td></tr>
+    <tr><td><kbd>D</kbd></td><td>Open on Discogs</td></tr>
+  </table>
+  <p class="muted">Mac media keys and Control Centre work too.</p>
+  <p><a href="/static/manual.html" target="_blank">Open the full manual ↗</a></p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<dialog id="import-dlg">
+  <h3>Dig through a link</h3>
+  <p class="muted">Paste a Discogs <b>seller</b>, <b>list</b>, <b>collection</b> or <b>wantlist</b>, <b>label</b>, <b>artist</b>, <b>master</b> (all its versions) or <b>release</b> link — it's added to your library as a source you can pick in the Local filters. Or a YouTube <b>playlist</b> or <b>channel</b> — it opens in the player as a list.</p>
+  <form id="import-form" class="row"><input id="import-url" style="flex:1" placeholder="https://www.discogs.com/seller/… or https://www.youtube.com/playlist?list=…" autocomplete="off"><button>Go</button></form>
+  <p class="muted" id="import-msg"></p>
+  <h4>Your sources</h4>
+  <div id="import-list"><p class="muted">None yet.</p></div>
+  <form method="dialog" class="row"><button value="close" class="ghost">Close</button></form>
+</dialog>
+
+<dialog id="settings">
+  <h3>Settings</h3>
+  <div class="stabs" role="tablist">
+    <button type="button" data-tab="play" class="on">Playback</button><button type="button" data-tab="find">Finding tracks</button><button type="button" data-tab="files">Files</button><button type="button" data-tab="slsk">Soulseek</button><button type="button" data-tab="apps">Rekordbox &amp; accounts</button><button type="button" data-tab="devices">Devices</button>
+  </div>
+  <div class="stab" data-tab="play">
+    <h4>Skim</h4>
+    <label>Start at <input id="s-skim-start" type="number" min="0" max="90" step="5"> % into the track</label>
+    <label>Play for <input id="s-skim-len" type="number" min="5" max="300" step="5"> seconds</label>
+    <label><input id="s-skim-across" type="checkbox"> Skim moves on to the next record after its last track</label>
+    <h4>Playback</h4>
+    <label><input id="s-prefer-file" type="checkbox"> Play my downloaded file instead of YouTube when there is one</label>
+    <label><input id="s-autogain" type="checkbox"> Auto gain: level tracks to <input id="s-target" type="number" min="-30" max="-5" step="1"> LUFS <span class="muted">(-20 leaves room to turn quiet YouTube videos up; turn the Mac up to suit)</span></label>
+    <label><input id="s-ytauto" type="checkbox"> Level YouTube videos too <span class="muted">— measures each video once; loud ones play below full volume so quiet ones can be turned up</span></label>
+    <label>YouTube volume (max) <input id="s-ytlevel" type="number" min="5" max="100" step="5"> % <span class="muted">— the most YouTube is ever turned up to</span></label>
+    <label><input id="s-autonext" type="checkbox"> Carry on to the next record when a record ends</label>
+  </div>
+  <div class="stab" data-tab="find" hidden>
+    <h4>What to get and how hard to look</h4>
+    <div class="grid2">
+      <label>Preset <select id="d-preset"><option value="quick">Quick — 320+, single track</option><option value="archive">Archive — lossless, whole release</option><option value="handpick">Hand-pick — always show me the results</option><option value="custom">Custom</option></select></label>
+      <label>Grab <select id="d-what"><option value="track">the track</option><option value="release">the whole release</option><option value="release_small">the release if it has ≤ N tracks</option></select></label>
+      <label>N (tracks) <input id="d-release_max_tracks" type="number" min="1" max="99"></label>
+      <label>Quality <select id="d-quality"><option value="lossless">Lossless only</option><option value="320">320 and up</option><option value="any">Anything</option></select></label>
+      <label>Format order <input id="d-formats" placeholder="wav, flac, aiff, mp3"></label>
+      <label>Length tolerance <input id="d-length_tol" type="number" min="1" max="60"> s</label>
+      <label>If not found, simplify the search down to <select id="d-max_step">
+        <option value="1">1 · artist + title + mix only</option><option value="2">2 · drop the mix / featured artist</option>
+        <option value="3">3 · spelling variants (Luv/Love, 2/To…)</option><option value="4">4 · featured / vocal artist + title</option>
+        <option value="5">5 · remixer + title</option><option value="6">6 · title only</option></select></label>
+      <label><input id="d-strict_mix" type="checkbox"> Mix name must match</label>
+      <label><input id="d-handpick" type="checkbox"> Always let me pick the file</label>
+      <label><input id="d-auto_on_like" type="checkbox"> Download when I like a track, after <input id="d-like_delay_min" type="number" min="0" max="1440"> min</label>
+      <label><input id="d-keep_looking" type="checkbox"> Keep looking for ones not found, every <input id="d-retry_hours" type="number" min="1" max="720"> h</label>
+      <label><input id="d-verify" type="checkbox"> Check downloads against the YouTube audio</label>
+      <label><input id="d-want_on_notfound" type="checkbox"> Add releases Soulseek doesn't have to my Discogs wantlist <span class="muted" id="want-state"></span></label>
+      <label>Max files per Soulseek user per day <input id="d-user_daily_cap" type="number" min="1" max="500"></label>
+    </div>
+  </div>
+  <div class="stab" data-tab="files" hidden>
+    <h4>Where and how downloads are saved</h4>
+    <label>Download folder <input id="d-root" style="width:100%" placeholder="(sockseek output-dir)/Digger"></label>
+    <p class="muted" id="d-root-now"></p>
+    <div class="grid2">
+      <label>Lossless files <select id="d-lossless_to"><option value="wav">convert to WAV</option><option value="aiff">convert to AIFF</option><option value="">keep as downloaded</option></select></label>
+      <label><input id="d-keep_original" type="checkbox"> Keep the original FLAC etc. too</label>
+      <label><input id="d-normalise" type="checkbox"> Peak-normalise downloads to <input id="d-normalise_db" type="number" min="-6" max="0" step="0.1"> dB <span class="muted">(MP3s in lossless 1.5 dB steps)</span></label>
+      <label>File names <select id="d-file_name"><option value="artist_title">Artist - Title (Mix)</option><option value="pos_artist_title">A1 Artist - Title (Mix)</option><option value="pos_title">A1 Title (Mix)</option></select></label>
+      <label>Track numbers <select id="d-numbering"><option value="discogs">A1, B2 (Discogs)</option><option value="sequential">01, 02</option></select></label>
+      <label>Compilations <select id="d-compilations"><option value="various">Various Artists/Compilation/</option><option value="track_artist">each track's artist folder</option></select></label>
+      <label><input id="d-comment_url" type="checkbox"> Put the Discogs link in the Comment tag</label>
+      <label><input id="d-like_on_download" type="checkbox"> Like a track when it's downloaded</label>
+    </div>
+    <h4>Existing downloads</h4>
+    <p class="row">
+      <button type="button" id="d-link">Link my earlier sockseek downloads</button>
+      <button type="button" id="d-tidy">Fix tags, names &amp; artwork on all downloads</button>
+      <button type="button" id="d-norm-all">Peak-normalise existing downloads</button>
+      <label style="display:inline"><input type="checkbox" id="d-tidy-move" checked> move them into Artist/Release folders</label>
+    </p>
+    <p class="muted" id="d-tidy-out"></p>
+    <h4>Quality checks</h4>
+    <p class="muted">In Downloads → Quality: every download is checked as it arrives, and you can check any other folder there.</p>
+    <h4>Tracks you've got rid of elsewhere</h4>
+    <p class="muted">Find downloads you've deleted in Finder or removed from rekordbox, then unlike them and take them off Digger's list (and out of its rekordbox file).</p>
+    <p class="row">
+      <button type="button" id="gone-finder">Find files deleted in Finder</button>
+      <button type="button" id="gone-rb">Find tracks removed from rekordbox…</button>
+      <input type="file" id="gone-rb-file" accept=".xml,text/xml" hidden>
+    </p>
+    <p class="muted" id="gone-rb-help" hidden>In rekordbox: <b>File › Export Collection in xml format</b>, save it anywhere, then pick that file here. Digger compares it with your downloads. Tracks you never imported into your Collection will show up too, so check the list.</p>
+    <div id="gone-out"></div>
+  </div>
+  <div class="stab" data-tab="slsk" hidden>
+    <div class="sl-cols">
+      <div class="sl-main">
+        <div class="sl-head"><h4>Shared folders</h4><span class="muted" id="sf-total"></span><span style="flex:1"></span>
+          <button type="button" id="sf-add" class="primary">Add folder</button></div>
+        <div id="sf-addrow" class="sf-addrow" hidden><input id="sf-path" placeholder="Paste a folder's path, e.g. /Volumes/SFX/Music 4 (in Finder: right-click the folder, hold ⌥, Copy … as Pathname)"><button type="button" id="sf-ok">Add</button><button type="button" id="sf-cancel" class="ghost">Cancel</button></div>
+        <table class="sft"><thead><tr><th scope="col" style="width:48%">Folder</th><th scope="col" style="width:14%">Drive</th><th scope="col" style="width:18%">Now</th><th scope="col" style="width:10%" class="r">Files</th><th scope="col" style="width:10%"><br></th></tr></thead><tbody id="sf-rows"></tbody></table>
+        <p class="muted">Digger's working folders (.slskd, .staging, _To check) are never shared. Adding or removing a folder means one rescan when you save; you stay shared while it runs. A folder on a drive that's unplugged is skipped until it's back.</p>
+        <textarea id="d-share_extra" hidden></textarea>
+        <h4>The Soulseek app</h4>
+        <label>Its download folders <span class="muted">(one per line; leave blank to find them from the app's settings)</span>
+          <textarea id="d-app_dirs" rows="2" style="width:100%" placeholder="/Volumes/SFX/Music 4/complete"></textarea></label>
+        <p class="muted" id="app-dirs-now"></p>
+        <p class="row"><button type="button" id="app-scan">Check them now for tracks Digger is still looking for</button> <span class="muted" id="app-scan-out"></span></p>
+      </div>
+      <div class="sl-side">
+        <h4>Status</h4>
+        <p id="d-backend-state" class="sl-status"></p>
+        <h4>Rules</h4>
+        <label class="sw"><input id="d-share" type="checkbox"><span class="swi"></span><span><b>Share my download folder</b><br><span class="muted">A background service keeps you logged in and sharing, even when Digger is closed.</span></span></label>
+        <label class="sw"><input id="d-require_sharing" type="checkbox"><span class="swi"></span><span><b>Only download while I'm sharing</b><br><span class="muted">Soulseek downloads wait until your files are confirmed shared.</span></span></label>
+        <label class="sw"><input id="d-app_pause" type="checkbox"><span class="swi"></span><span><b>Step aside for the Soulseek app</b><br><span class="muted">Log Digger out while SoulseekQt is open, and back in when it closes.</span></span></label>
+        <p class="muted sw-note">Always on: people who banned or warned you are left alone until you mark them sorted, anyone whose stated minimum is more than you share is skipped, and the Mac stays awake while sharing (the screen can still sleep).</p>
+        <div class="sl-nums">
+          <label>Downloads at once<input id="d-parallel" type="number" min="1" max="100"></label>
+          <label>Listen port<input id="d-listen_port" type="number" min="0" max="65535" placeholder="49998"></label>
+        </div>
+        <input id="d-concurrent" type="hidden">
+        <label>Login file <input id="d-config" style="width:100%" placeholder="blank: sockseek.conf in your Digger Library"></label>
+        <p><button type="button" id="d-test">Test Soulseek search</button> <span class="muted" id="d-test-out"></span></p>
+      </div>
+    </div>
+  </div>
+  <div class="stab" data-tab="apps" hidden>
+    <h4>Rekordbox</h4>
+    <label><input id="d-rb_xml" type="checkbox"> Keep a rekordbox library of my downloads, with a playlist per style</label>
+    <label><input id="d-rb_liked_only" type="checkbox"> Playlists hold only tracks I've liked (unliked downloads stay in the library, out of the playlists)</label>
+    <label>Cue points <select id="d-rb_cues"><option value="both">hot cues + memory cues</option><option value="hot">hot cues only (A–H pads)</option><option value="memory">memory cues only</option><option value="none">none</option></select></label>
+    <label>Library file <input id="d-rb_path" style="width:100%" placeholder="Music/Digger Library/rekordbox.xml"></label>
+    <p class="row"><button type="button" id="rb-write">Update it now</button> <span class="muted" id="rb-state"></span></p>
+    <p class="muted">One-time setup in Rekordbox: Preferences → Advanced → Database → rekordbox xml → Imported Library → pick this file. Then Preferences → View → Layout → tick “rekordbox xml”. <a href="/static/manual.html#rekordbox" target="_blank">How to import ↗</a></p>
+    <h4>YouTube likes</h4>
+    <div id="yt-box"><p class="muted">Loading…</p></div>
+    <h4>Discogs</h4>
+    <p class="muted" id="s-token-state"></p>
+    <label>Personal token <input id="s-token" type="password" placeholder="leave blank to keep current"></label>
+    <p class="muted">From discogs.com → Settings → Developers. Needed for Discogs mode and imports.</p>
+    <p class="row"><button type="button" id="dp-import">Bring in new likes from Discogs Player</button> <span class="muted" id="dp-state"></span></p>
+  </div>
+  <div class="stab" data-tab="devices" hidden>
+    <h4 class="desk-only">Use on your iPhone</h4>
+    <div id="phone-box" class="desk-only"><p class="muted">Loading…</p></div>
+    <h4 class="desk-only">Use another Mac's Digger instead of this one</h4>
+    <p class="muted desk-only">One library for both Macs: paste the main Mac's link (its Settings → Devices → Copy link for another Mac). This Mac's Dock icon then opens the main Mac's Digger. Switch back from the Dock icon's menu.</p>
+    <p class="row desk-only"><input id="main-link" style="flex:1;min-width:260px" placeholder="http://main-mac.local:4790/?key=…"> <button type="button" id="use-main">Use it</button> <span class="muted" id="use-main-state"></span></p>
+    <h4>Setup</h4>
+  <p>  <button type="button" id="btn-rewelcome" class="tiny">Run first-time setup again</button> <a href="/static/manual.html" target="_blank">Manual ↗</a></p>
+  </div>
+  <form method="dialog" class="row ssave"><button id="s-save" value="save">Save</button><button value="cancel" class="ghost">Cancel</button><span style="flex:1"></span><span class="muted small" id="s-ver"></span><button type="button" id="s-upd" class="ghost">Check for updates</button><button type="button" id="s-restart" class="ghost" title="Restart Digger's engine (searching, downloading, Soulseek) so changes take effect. The page reloads after">↻ Restart Digger</button></form>
+</dialog>
+
+<script src="/static/app.js"></script>
+<script src="/static/web.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

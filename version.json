@@ -1,0 +1,11 @@
+{
+ "version": "2026.12.13.1",
+ "date": "13 Dec 2026",
+ "notes": [
+  "DJ web: start from DJs you like, see everything they've played, follow who plays what",
+  "Filters as one line of chips plus a drawer of rows",
+  "Bandcamp tracks play from YouTube",
+  "Tracks that can be found on YouTube are no longer skipped",
+  "Updates from inside Digger (this button)"
+ ]
+}

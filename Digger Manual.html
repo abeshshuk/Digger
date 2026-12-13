@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digger Manual</title>
+<style>
+  :root { --bg:#111110; --panel:#191918; --line:#2e2c29; --text:#ece8e1; --muted:#9a9488; --accent:#f0a63a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: .02em; }
+  h1 span { color: var(--accent); }
+  .lede { color: var(--muted); margin: 0 0 28px; }
+  h2 { font-size: 20px; margin: 44px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 22px 0 6px; color: var(--accent); }
+  p, li { color: #d9d4cb; }
+  ul { padding-left: 20px; }
+  li { margin: 3px 0; }
+  a { color: var(--accent); }
+  kbd { background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font: 12px ui-monospace, Menlo, monospace; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  td, th { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .note { background: var(--panel); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 4px; color: #d9d4cb; }
+  nav { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; columns: 2; column-gap: 30px; }
+  nav a { display: block; text-decoration: none; padding: 2px 0; }
+  @media (max-width: 600px) { nav { columns: 1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1><span>DIGGER</span> manual</h1>
+<p class="lede">A record-digging player for Discogs and Bandcamp. Browse by style, year and label, follow what DJs play, play each record's videos, like what you hear, and download it from Soulseek, tagged and filed ready for Rekordbox.</p>
+
+<nav>
+  <a href="#start">Getting started</a>
+  <a href="#finding">Finding records</a>
+  <a href="#playing">Playing</a>
+  <a href="#keys">Keyboard shortcuts</a>
+  <a href="#skim">Skim and shuffle</a>
+  <a href="#likes">Likes, plays and history</a>
+  <a href="#similar">More like this</a>
+  <a href="#djweb">DJ web</a>
+  <a href="#downloads">Downloading</a>
+  <a href="#quality">Quality checks and better copies</a>
+  <a href="#files">Files and tags</a>
+  <a href="#rekordbox">Rekordbox library and cue points</a>
+  <a href="#volume">Volume and auto gain</a>
+  <a href="#phone">iPhone app</a>
+  <a href="#laptop">Using it from another Mac</a>
+  <a href="#youtube">YouTube likes</a>
+  <a href="#settings">Settings reference</a>
+  <a href="#data">Your data</a>
+</nav>
+
+<h2 id="start">Getting started</h2>
+<p>Double-click <b>Open Digger.command</b>. A Terminal window opens (leave it open: that's Digger running) and Digger appears in your web browser. Close the Terminal window to stop it.</p>
+<p>The first time, a welcome screen asks for three things. All can be skipped and added later in <b>⚙ Settings</b>, which also has a <i>Run first-time setup again</i> button.</p>
+<ul>
+  <li><b>Discogs token</b>: lets Digger search all of Discogs. Make one at discogs.com → Settings → Developers → Generate new token.</li>
+  <li><b>Soulseek username and password</b>: for downloads. A new name creates an account the first time Digger logs in.</li>
+  <li><b>Download folder</b>: where your music goes (default: Music/Digger).</li>
+</ul>
+
+<h3>Digger.app (Dock and menu bar)</h3>
+<p>Double-click <b>Digger.app</b> in the Digger folder instead of "Open Digger". Digger runs with a record icon in the Dock and the menu bar, and no Terminal window. Digger opens in its own window: a Chrome app window (no tabs or address bar) if you have Chrome, which is much faster than the built-in window; Digger › Use Chrome Window switches between the two. The first time, macOS asks whether Digger may control Chrome - say OK, so clicking the Dock icon can bring that window back instead of opening another. Closing the window keeps Digger running; click the Dock icon to bring it back; Quit it from the Dock (right-click), ⌘Q or the menu bar to stop Digger. The first time, it spends about a minute setting up the menu bar part (it needs to be online). The menu has Open Digger, what it's doing (and a count next to the icon while downloading), the library folder, the log, <b>Open at Login</b>, Restart and Quit. Quit stops downloads cleanly. Opening Digger.app again while it's running opens Digger in the browser. Drag Digger.app to the Dock to keep it handy; leave the app itself in the Digger folder.</p>
+
+<h2 id="finding">Finding records</h2>
+<h3>Artist and label pages</h3>
+<p>Click the artist or label (or a credit) on a record to see all their releases on Discogs, every format, oldest first. It uses the exact Discogs artist or label (compilation appearances left out), so other artists with the same name don't get mixed in. Typing in the Artist or Label box goes back to a name search.</p>
+
+<h3>Library, Discogs and Bandcamp</h3>
+<ul>
+  <li><b>Library</b> browses your own library: everything you've opened, liked, played, imported or downloaded. It's instant and can filter by your activity and by source.</li>
+  <li><b>Discogs</b> searches the whole Discogs database live. A record's tracklist and videos are fetched when you open or play it (about a second), and the next two in the list are fetched ahead of time.</li>
+  <li><b>Bandcamp</b> browses Bandcamp's Discover. Styles and genre are used as Bandcamp tags (a record must have all of them; related tags are offered once you've picked one). Choose Best-selling, New arrivals or Surprise me, and a format. Bandcamp turns Digger's stream requests away, so every track plays from YouTube: opening a record looks up its first six tracks in the background, anything not found yet is looked up when you press play (about a second, "Finding this Bandcamp track on YouTube…"), and the next track is looked up while one plays. The Bandcamp link in the panel goes to the release page to buy it. If Bandcamp changes its site this mode can stop working until Digger is updated.</li>
+</ul>
+<h3>Filters</h3>
+<p>The line under the search box shows everything you've set as chips, with sort, the record count, Save and Get on the right. Click × on a chip to remove it. <b>Filters</b> (with a count) opens a drawer with one row per kind of filter:</p>
+<ul>
+  <li><b>Genre</b>: the broad Discogs genres as tabs.</li>
+  <li><b>Style</b>: the styles you've picked, and <i>+ Add style</i>, a dropdown of every style with its count. Click a picked style once to <b>leave it out</b> instead (shown red, struck through); click again to remove it. The same works on the chips in the line. With two or more styles, <i>any of these / all of these</i> decides how they combine. (Bandcamp can't leave styles out, so there one click removes it.)</li>
+  <li><b>Name</b>: Artist and Label boxes.</li>
+  <li><b>Years</b>: from / to, and decade buttons.</li>
+  <li><b>Release</b>: country and format.</li>
+  <li><b>Show</b> (Library): played or not, download state, and source (an imported link, a DJ web run…).</li>
+</ul>
+<p>Rows that don't apply in the current mode are hidden. The drawer stays open or closed as you left it. Click a <b>style, label or credit</b> on a record to filter by it. The <b>Search box</b> takes artist, title, label or catalogue number; press <kbd>/</kbd> to jump to it.</p>
+<h3>Genre</h3>
+<p>The <i>Any genre</i> menu narrows by Discogs genre — the broad category (Electronic, Jazz, Funk / Soul, Rock…) — for wider browsing. Styles are the finer labels inside a genre (Deep House sits under Electronic); you can use both together. In local mode the menu shows how many records of each genre you have. Works in Discogs mode too.</p>
+<h3>Sorting</h3>
+<p><b>Shuffle</b> is the default in Local mode (⟳ reshuffles); there's also year, artist, label/cat no, recently added, most wanted and top rated. In Discogs mode choose relevance, year, most owned, most wanted, or <b>Shuffle</b>, which visits the result pages in random order. Discogs only returns the first 10,000 results of a search, so narrow the years for huge styles.</p>
+<h3>Skipped videos</h3>
+<p>Some uploaders only let their video play on youtube.com itself ("embedding blocked"), or the video has been removed. When that happens Digger searches YouTube for another upload of the same track (matching the title, artist, mix and length, avoiding edits, covers and DJ sets) and plays that instead; it's marked ↻ in the tracklist and remembered for next time. If none is found the track is skipped and shown struck through. Records with no videos on Discogs at all get the same treatment: Digger searches YouTube for each track by artist and title and plays the good matches, marked 🔎 in the tracklist. The <i>Has skipped videos</i> status filter lists the records with a track that still couldn't be played.</p>
+<p><b>Greyed-out records</b> are ones where nothing at all can be found to play: every video gone, another upload already looked for and not found, and no file of yours. You can still click one to see its details, tracklist and buy links. Playing through (auto-advance, ⏭) skips them. A record whose videos are gone but haven't been looked for yet isn't greyed: Digger tries first.</p>
+<h3>Search history</h3>
+<p>Press <kbd>H</kbd> or click 🕘 next to the search box. Every search you stay on for a moment is saved with all its filters and mode; click one to bring it back, × to remove it.</p>
+
+<h3>Dig through a link (＋ Link, or I)</h3>
+<p>Paste a link and Digger turns it into something to dig through:</p>
+<ul>
+  <li><b>Discogs seller</b> (their shop), <b>list</b>, someone's <b>collection</b> or <b>wantlist</b>, a <b>label</b>, an <b>artist</b>, a <b>master</b> (every version) or a single <b>release</b>. These are imported into your library in the background as a <i>source</i>; pick it in the Sources menu (Local mode) to browse just those records, with all the usual filters. <i>Update</i> fetches it again (new stock, new additions). The sellers and wantlist Discogs Player had are already there.</li>
+  <li><b>YouTube playlist</b> or <b>channel</b>: opens straight away in the player as a list, like the "play on from YouTube" button.</li>
+</ul>
+<p>Imported records only have the basics at first; Digger fills in styles, tracklists and videos in the background (slowly, so Discogs' rate limit is left for browsing), and straight away for any record you open.</p>
+
+<h2 id="playing">Playing</h2>
+<ul>
+  <li>Click a record to play it. Its videos play one after another; each is matched to the tracklist so you see the proper track title and position.</li>
+  <li>The panel on the right shows the video, tracklist, credits, styles, have/want counts, and links to Discogs and to buy (Bandcamp, Beatport, Juno, Discogs marketplace).</li>
+  <li>Videos that have been removed or can't be embedded are skipped and marked automatically.</li>
+  <li>The seek bar has marks at 10–90% that match the number keys; click or drag to scrub.</li>
+  <li><b>Instant skipping</b>: while one track plays, the next one is quietly loaded in a second hidden player, so skipping is near-instant.</li>
+  <li>Tracks you've <b>downloaded play from your file</b> instead of YouTube (a green badge says so). Turn this off in Settings if you prefer YouTube.</li>
+  <li><b>Hide the video</b>: the screen button in the player bar (or <kbd>V</kbd>) folds the video away; the sound carries on. It's remembered.</li>
+  <li><b>Who plays this</b>: the DJ web button in the player bar (or <kbd>W</kbd>), or the small one on each track in the tracklist, opens DJ web on the DJs who play that track.</li>
+  <li>Mac media keys and Control Centre work.</li>
+</ul>
+
+<h3>Play on from YouTube</h3>
+<p>In the player pane, <i>▶ Play on from this video's YouTube playlist / channel</i> looks at who uploaded the playing video. If it's in one of their playlists (vinyl-rip channels often sort uploads by style or label), that playlist becomes a temporary tracklist; if not, their uploads do. Next and previous work through it. Likes and downloads stay with your Discogs records — <i>← Back to Digger</i> returns to them. YouTube can't say which other people's playlists contain a video, so it only looks at the uploader's own.</p>
+
+<h2 id="keys">Keyboard shortcuts</h2>
+<table>
+  <tr><th>Key</th><th>Does</th></tr>
+  <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
+  <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Jump to 10–90% of the track; <kbd>0</kbd> back to the start</td></tr>
+  <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Back / forward 10 seconds (with <kbd>Shift</kbd>: 30)</td></tr>
+  <tr><td><kbd>↓</kbd> <kbd>↑</kbd> or <kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous track</td></tr>
+  <tr><td><kbd>Shift</kbd>+<kbd>↓</kbd> <kbd>↑</kbd> or <kbd>N</kbd> <kbd>P</kbd></td><td>Next / previous record (also Shift-click the ▶ / ◀ buttons)</td></tr>
+  <tr><td>Shift + next / previous</td><td>Next / previous record: Shift-click ▶ or ◀, or Shift+↓ / ↑ (or N / P). The next / previous key on your keyboard or headphones pressed twice quickly does it too</td></tr>
+  <tr><td><kbd>L</kbd></td><td>Like the playing track</td></tr>
+  <tr><td><kbd>G</kbd></td><td>Download the playing track; <kbd>Shift</kbd>+<kbd>G</kbd> the whole release</td></tr>
+  <tr><td><kbd>S</kbd></td><td>Skim mode on / off</td></tr>
+  <tr><td><kbd>V</kbd></td><td>Hide / show the video</td></tr>
+  <tr><td><kbd>W</kbd></td><td>Who plays this track (DJ web)</td></tr>
+  <tr><td><kbd>M</kbd></td><td>More like this record</td></tr>
+  <tr><td><kbd>H</kbd></td><td>Search history</td></tr>
+  <tr><td><kbd>/</kbd></td><td>Search</td></tr>
+  <tr><td><kbd>Enter</kbd></td><td>Play the selected record</td></tr>
+  <tr><td><kbd>D</kbd></td><td>Open the record on Discogs</td></tr>
+  <tr><td><kbd>?</kbd></td><td>Show the shortcuts</td></tr>
+</table>
+
+<h2 id="skim">Skim and shuffle</h2>
+<h3>Skim (S)</h3>
+<p>For auditioning fast: each track starts partway in (40% by default) and plays a short stretch (40 seconds), then moves on, carrying on to the next record. Pressing a number key while skimming resets the timer so you can keep listening. Change the start point and length in Settings.</p>
+<h3>Shuffle</h3>
+<p>There's one shuffle: the list's <b>Shuffle</b> sort (⟳ deals a fresh one). The player plays the list in its order, so with Shuffle picked you hear random records, each one's tracks in order. Bandcamp and DJ web records in your library shuffle the same way.</p>
+
+<h2 id="likes">Likes, plays and history</h2>
+<ul>
+  <li>Like with ♡ on a track, the play bar, or <kbd>L</kbd>. Downloading a track likes it too.</li>
+  <li>A track counts as <b>played</b> after 8 seconds. Records in the list show ♥ (liked), ⤓ (downloaded) and ● (played).</li>
+  <li>Use the Local mode status filter to see liked, played, downloaded, or liked-but-not-downloaded records.</li>
+</ul>
+
+<h2 id="similar">More like this</h2>
+<p>Under every record is a grid of similar records from your library, scored by shared label, artist, credits (remixers, producers, vocalists), how closely the styles overlap, and year. Scroll down the panel and it keeps adding more, closest first, until there's nothing close left. Click one to look at it, or press <kbd>M</kbd> to open them as the list (with a back button).</p>
+
+<h3>Owners' collections</h3>
+<p><i>owners' collections (O)</i> in the player pane reads who owns the record on Discogs ("members have this"), looks through the latest additions to up to 8 of their collections, and lists those records. Records owned by more than one of them come first — a good sign they're related. Owners with private collections are skipped. <i>← back</i> returns to your list.</p>
+
+
+<h2 id="djweb">DJ web</h2>
+<p>Find records through the DJs who play them. Tracklists come from MixesDB, NTS and Mixcloud, and everything Digger reads is remembered for a month, so going back to a DJ or record is instant.</p>
+<h3>Runs</h3>
+<ul>
+  <li>Open <b>DJ web</b> on the left. Add DJs you like (names are suggested as you type) and press <b>Run</b>.</li>
+  <li>A run collects what those DJs have played. MixesDB comes first, so records show in seconds; NTS and Mixcloud sets keep adding records in the background ("adding NTS and Mixcloud sets").</li>
+  <li><b>Records</b>: records more of the seeds play come first, then the ones played most. ▶ plays one straight away (matched on YouTube); <b>Who plays it</b> opens the trail.</li>
+  <li><b>DJs</b>: other DJs ranked by how much of the seeds' records they play. It fills from what Digger has read; <b>Find more DJs</b> does a broad sweep, searching MixesDB for the 40 records the seeds share most (a couple of minutes).</li>
+  <li>Every run is saved; click its name to rename it. <b>Use these seeds</b> copies them for a new run.</li>
+  <li><b>Dig these N records</b> turns the run into a source, <i>Web · run name</i>, and opens it in Dig, where shuffle, likes and downloads work as usual. Find it again under Filters → Show → source.</li>
+</ul>
+<h3>The trail</h3>
+<p><b>Who plays it</b> on a record opens a panel on the right: the DJs and sets that play it. Click a DJ to see everything they play, most played first, with how many other DJs play each record; click Who plays it on one of those, and keep going. The breadcrumbs at the top go back to any step. On a record you can <b>Seed all</b> its DJs for your next run, or <b>Run from these DJs</b> straight away. A DJ opened from the trail is read from MixesDB only (seconds); a run reads all three sources.</p>
+<h3>Seeds and blocking</h3>
+<p><b>+ Seed</b> on any DJ adds them to the next run. <b>Block</b> leaves a DJ out of every run (handy for ones who've drifted into tech house); unblock them under <i>Blocked DJs</i>. You can also start from a track in Dig: the DJ web button on a track, or <kbd>W</kbd>.</p>
+
+<h2 id="downloads">Downloading</h2>
+<h3>Ways to download</h3>
+<ul>
+  <li><kbd>G</kbd> or the ⤓ next to a track: that track. <kbd>Shift</kbd>+<kbd>G</kbd> or <i>Download whole release</i>: the whole release.</li>
+  <li><b>Download when I like a track</b> (Settings, off by default): every like is downloaded after a short delay, so a quick unlike cancels it.</li>
+  <li><b>⤓ liked in view / ⤓ all releases in view</b> (Local mode filter bar): download everything matching the current filters.</li>
+</ul>
+<h3>The Downloads panel</h3>
+<p>Click ⤓ at the top right. The current download is shown at the top with a progress bar; below is every job with its status. Click a job to see its log (what was searched, which files were tried, why one was rejected). Buttons let you retry, cancel, pause everything, show a file in Finder, pick a file yourself, or accept/reject a file.</p>
+<h3>How Digger chooses a file</h3>
+<ul>
+  <li><b>Format order</b> (default WAV, FLAC, AIFF, MP3) and a <b>quality floor</b>: lossless only, 320 and up (default), or anything.</li>
+  <li>The <b>song title must be in the file name</b>, the length must be within a few seconds of the Discogs length, and with <i>mix name must match</i> on, the mix must match too. Other versions (dub, instrumental, radio edit...) and DJ-mixed compilations are skipped.</li>
+  <li>If nothing is found it <b>simplifies the search</b> step by step: without the mix name, the main artist only, spelling variants (Luv/Love, 2/To, & / and), the featured or vocal artist, the remixer, then the title alone. Looser searches only accept files whose folder also mentions the artist, label or release.</li>
+  <li><b>Hand-pick mode</b> shows you the results to choose from instead.</li>
+  <li><b>Several at once</b>: Digger does up to 4 downloads at the same time (Settings → Soulseek → <i>Downloads at once</i>). If you open the Soulseek app, Digger steps aside and carries on when you close it.</li>
+  <li><b>Fair use of Soulseek</b>: at most 20 files per user per day, and searches are paced to stay under Soulseek's limits (it bans accounts for 30 minutes for searching too fast), so more downloads at once mostly helps when files are slow to arrive.</li>
+  <li><b>Keep looking</b>: tracks not found are tried again every 24 hours.</li>
+  <li><b>Wantlist</b>: when a track isn't found, its release is added to your Discogs wantlist, with a note naming the track ("Digger: not on Soulseek - …"), so you can buy the vinyl instead. Each release is added once. Releases already on your wantlist are left alone, so your own notes are kept. Nothing is removed if the track turns up later. Needs your Discogs token; turn it off in Settings → Downloads.</li>
+</ul>
+<h3>Checking the file is the right one</h3>
+<p>After downloading, Digger compares the file's audio fingerprint with the YouTube video. A match gets ✓; an unsure one gets ?; a different recording gets ✗ and waits in the Downloads panel for <i>It's right</i> or <i>Wrong — try another</i>. Until you confirm it, the file is left exactly as it came (original name, no tags, not converted) in a <code>_To check</code> folder inside your download folder; <i>It's right</i> then names, tags and files it, and <i>Wrong</i> deletes it. It copes with vinyl rips that run slightly fast or slow, and tells different mixes of the same song apart.</p>
+<p><b>How sure:</b> every filed or held download shows a certainty, e.g. <span style="color:#3a9d5d">96% sure</span>, from how closely it sounds like the video (hover it for the reason). 100% means you confirmed it yourself; files with no video to compare get 55%. Green is 85% and up, amber 50–84%, red below 50 — worth a listen. <i>Sort</i> at the top of the panel puts the least sure first.</p>
+<p>Two more choices for a file that isn't the track you wanted but is worth having: <b>Keep &amp; look again</b> keeps it under its own name in a <code>_Kept</code> folder and carries on looking; <b>Wrong — keep &amp; stop</b> keeps it the same way and stops looking for that track.</p>
+
+<h3>Checking a download</h3>
+<p>In the Downloads panel, click a record's cover to play the original it was matched to, and <b>▶ file</b> to play the downloaded file. Switching between them carries on from the same point, so you can A/B them. Keys while checking: <b>C</b> switches between them, <b>Y</b> it's right, <b>W</b> wrong (try another file); either way the next download waiting to be checked starts. AIFF files are played from a WAV copy, since browsers can't play AIFF.</p>
+<h3>Finding a track by its sound</h3>
+<p>Some tracks are named differently on Soulseek than on Discogs (A1, an untitled track, another spelling of the mix). When a track isn't found, or the file that came was the wrong one, Digger fetches the whole release (singles and EPs up to 8 tracks, 800 MB) and compares every file with the YouTube/Bandcamp audio. If one file clearly sounds like it, it's filed under the proper name; other tracks of that release you're after are matched and filed from the same download, and the rest is deleted. It's tried once a day per track. <b>Find in release</b> on a not-found track does it straight away.</p>
+
+<h2 id="quality">Quality checks and better copies</h2>
+<p>Every download is checked when it lands, and <b>Downloads → Quality</b> can check a whole folder or everything. The checks: true sample rate (an MP3 dressed up as WAV), whether it's upsampled, padded or cut short (against the Discogs or MusicBrainz length), mono, clipped (flat tops on lossless files), crackle, and loudness. Each finding is explained in plain English, and it compares against the Bandcamp or YouTube audio where it can.</p>
+<ul>
+  <li><b>↻ Find better</b> on a low-quality file queues a search for a better copy; when one arrives the old file is replaced.</li>
+  <li><b>Where to buy it</b>: for downloads that can't be found, Digger looks for digital buy pages (Bandcamp, iTunes) and gives store search links.</li>
+  <li><b>Message the uploader</b>: right-click a download to message the person it came from, for example to ask for a WAV when only an MP3 turned up.</li>
+  <li>In a Soulseek conversation, each item under <i>What you got or tried</i> opens that download in the Downloads list.</li>
+  <li>Folders left empty when Digger deletes a file are tidied away (to the Trash), and an hourly sweep catches the rest.</li>
+</ul>
+
+<h2 id="files">Files and tags</h2>
+<ul>
+  <li><b>Folders</b>: <code>Download folder / Artist / Release (Year) / Artist - Title (Mix).wav</code>. Compilations go under Various Artists (or each track's artist, your choice). File names can also start with the vinyl position.</li>
+  <li><b>Lossless files are converted to WAV</b> (or AIFF, or left as they are), keeping sample rate and bit depth.</li>
+  <li><b>Tags</b>: title, artist, album, album artist, label, year, styles as genre, remixer, track number, catalogue number and vinyl position in the comment, and the cover art embedded (also saved as cover.jpg).</li>
+  <li><b>Fix tags, names &amp; artwork</b>: on a record, or for all downloads in Settings. Rewrites tags, renames and moves files into the folder layout, adds artwork, and converts formats. Untick <i>move</i> for files Rekordbox already knows about.</li>
+  <li><b>Peak normalising</b>: WAV, AIFF and FLAC downloads are scaled so their loudest point sits at -0.3 dB (change it, or turn it off, in Settings → Downloads). It's a plain volume change: no limiting or compression, same format and bit depth, so quiet rips come up as far as they can without clipping. MP3s are adjusted the way MP3Gain does it — by changing the gain value stored in each MP3 frame, with no decoding or re-encoding, so there's no quality loss — but only in 1.5 dB steps, so they end up between about -1.8 and -0.3 dB. <i>Peak-normalise existing downloads</i> does the files you already have; re-analyse them in Rekordbox afterwards.</li>
+  <li><b>Missing artwork</b>: if a file has no cover (none came with it and the stored Discogs link didn't work), Digger fetches fresh image links for the release from Discogs and embeds the cover. It checks all downloads for this every hour while idle.</li>
+  <li>AIFF shows artwork more reliably than WAV in Rekordbox.</li>
+</ul>
+
+<h2 id="rekordbox">Rekordbox library and cue points</h2>
+<p>Digger keeps a Rekordbox library file (<code>rekordbox.xml</code> in <code>Music/Digger Library</code>) listing every download, with its tags, BPM, cue points, and a playlist for each Discogs style. It is updated a few seconds after each new download is analysed.</p>
+<h3>Cue points</h3>
+<p>After a download, Digger works out the tempo and the bar grid, splits the track into 8-bar phrases, and looks at where the bass and kick come and go. It places up to eight cues on phrase starts:</p>
+<table>
+  <tr><th>Cue</th><th>Colour</th><th>Where</th></tr>
+  <tr><td>Start</td><td>green</td><td>the first downbeat (skips silence at the start)</td></tr>
+  <tr><td>Mix in</td><td>blue</td><td>where the full groove comes in after the intro; if the bass is there from the start, 32 bars in</td></tr>
+  <tr><td>Break</td><td>orange</td><td>where the low end drops out for a breakdown</td></tr>
+  <tr><td>Drop</td><td>red</td><td>where it comes back in (there may be more than one Break and Drop)</td></tr>
+  <tr><td>Outro</td><td>purple</td><td>where the track starts thinning out for the mix out</td></tr>
+</table>
+<p><b>Hot cues</b> are the A–H pads: press one to jump there, even while playing. <b>Memory cues</b> are markers on the waveform that you step through with the memory/cue-call buttons; they don't use up pads. Settings → Rekordbox → <i>Cue points</i> chooses both (the default), hot only, memory only or none.</p>
+<p>The cues are a starting point. They work best on 4/4 dance music with clear sections; check them on beatless or live-drummed tracks. Digger doesn't send a beat grid, so Rekordbox analyses the grid itself as usual.</p>
+<h3>One-time setup in Rekordbox</h3>
+<ol>
+  <li>Rekordbox → <b>Preferences → Advanced → Database</b>. Under <i>rekordbox xml</i>, set <b>Imported Library</b> to <code>Music/Digger Library/rekordbox.xml</code> (Settings → Rekordbox shows the exact path).</li>
+  <li><b>Preferences → View → Layout</b>: tick <b>rekordbox xml</b> so it shows in the sidebar.</li>
+</ol>
+<h3>Bringing in new downloads</h3>
+<ol>
+  <li>In the sidebar, open <b>rekordbox xml</b> (click the refresh arrow next to it to reload the file).</li>
+  <li>Right-click <b>Digger</b> (or just <i>Styles</i>, or one playlist) → <b>Import Playlist</b>. The tracks go into your collection with their cues, and the playlists appear under <i>Playlists</i>.</li>
+  <li>To add just some tracks, open <i>All downloads</i>, select them and right-click → <b>Import To Collection</b>.</li>
+</ol>
+<p>If a track is already in your Rekordbox collection, Rekordbox may keep the cues it already has. Tracks with a different file location are treated as new.</p>
+<p>Settings → Rekordbox also lets you turn the library off, store it somewhere else (e.g. inside your music folder), and rewrite it straight away with <i>Update it now</i>.</p>
+
+<h2 id="ytpaste">YouTube playlists</h2>
+<ul>
+  <li>Paste a YouTube playlist or channel link anywhere in Digger (⌘V), or in the search box, and it plays as a list. “Paste a link” works too.</li>
+  <li>Each video has a ⤓ button to add it to downloads. Digger names it from the video title (“Artist - Title”), or the uploader when the title is just the song, and checks the download against that video’s sound as usual. ⤓ on the player bar and the G key work too.</li>
+</ul>
+<h2 id="saved">Saved searches</h2>
+<p>Open 🕘 (or press H). <b>★ Save this search</b> keeps the filters you're on, with an optional name. Click ☆ on any recent search to save it, or ★ to unsave it. Saved searches sit at the top, and Clear recent leaves them alone.</p>
+<h2 id="ytup">YouTube + upscale</h2>
+<p>For a track Soulseek doesn't have (or only has a bad copy of), <b>YouTube + upscale</b> in the downloads panel takes the audio from its YouTube video, rebuilds the top end with Apollo and files it in your library like a download, with <b>[YT+Apollo]</b> at the end of its name so you always know where it came from. It takes 2–3 times the track's length, one track at a time. It's still a lossy source with guessed highs — a real copy is better if one turns up (Retry now keeps looking).</p>
+<h2 id="slskd">Soulseek and sharing</h2>
+<p>Digger reaches Soulseek through slskd, which it downloads the first time (about 50 MB). A small background service keeps slskd logged in and sharing whenever the Mac is on, even with Digger's window closed. Settings → Soulseek → Disconnect stops it.</p>
+<ul>
+  <li><b>Sharing comes first:</b> Digger won't download from anyone until your files are confirmed shared, and it skips people whose stated minimum (say 1,000 files in 50 folders) is more than you share right now.</li>
+  <li><b>Bans and warnings:</b> messages saying you're banned or asking you to share more are spotted (in several languages). Digger leaves those people alone until you mark them sorted under Soulseek on the left.</li>
+  <li>If you use Little Snitch or another firewall app, allow slskd <i>any connection</i>: it connects straight to other users.</li>
+  <li><b>Who has it locked:</b> a not-found track shows “N users have it locked” when people have it but only share with friends. Click the track to see who, and message them to ask.</li>
+  <li><b>Find in release opens the folder directly:</b> if the track's searches turned up a folder named like the release, Digger lists everything in that folder and downloads it.</li>
+</ul>
+<h2 id="volume">Volume and auto gain</h2>
+<ul>
+  <li><b>Auto gain</b> levels your downloaded files to the same loudness (−20 LUFS by default), with a limiter so nothing clips. The files themselves aren't changed. The badge on the video shows the adjustment.</li>
+  <li><b>YouTube and Bandcamp are levelled too.</b> Each video is measured once (a few seconds the first time, then remembered) and its player volume set to match: a typical loud upload plays at about 50%, quiet ones are turned up to the maximum. That leaves headroom so quiet tracks come up to the same level. Turn your Mac up a bit to compensate. Untick “Level YouTube videos too” in Settings to turn it off.</li>
+  <li><b>YouTube volume</b> turns YouTube down if it sounds louder than your files.</li>
+  <li>Auto gain is off on iPhone, where it would stop playback when the screen locks.</li>
+</ul>
+
+<h2 id="phone">iPhone app</h2>
+<p>Digger runs on your Mac and the phone gets its own app: Dig, Likes, Downloads and Messages tabs, a mini player above them and a full player that slides up. Open Digger on the phone from Settings → <b>Use on your iPhone</b> (scan the QR code), then Share → <b>Add to Home Screen</b>. The Home Screen icon signs itself in, so you only scan once.</p>
+<ul>
+  <li>Same Wi-Fi works straight away. Anywhere else needs Tailscale (free for personal use) on the Mac and the phone, signed into the same account and switched on.</li>
+  <li>Chrome works too. <code>?desktop=1</code> on the address gives the full desktop version.</li>
+  <li>YouTube stops when the phone locks or you switch apps (YouTube's rule); downloaded tracks keep playing in the background with lock-screen controls.</li>
+</ul>
+
+<h2 id="laptop">Using it from another Mac</h2>
+<p>You don't need to install Digger on a laptop: use the main Mac's Digger in the browser.</p>
+<ol>
+  <li>On the main Mac, Settings → Devices → <b>Copy link for another Mac</b> (the Tailscale address with your access key).</li>
+  <li>Open it on the laptop with Tailscale on. In Chrome: ⋮ → Cast, save and share → <b>Install page as app</b>. In Safari: File → <b>Add to Dock</b>.</li>
+</ol>
+<p>It's the same library, likes, runs and downloads; music plays on the laptop and downloads land on the main Mac. Any change to Digger shows up next time you open it. Browsers mark the page "Not secure" because it's plain http: over the Tailscale address the connection is encrypted by Tailscale anyway; on the home Wi-Fi address it isn't, so change passwords on the main Mac itself. <b>Settings → ↻ Restart Digger</b> works from any signed-in device; shutting Digger down only works on the main Mac itself.</p>
+
+<h2 id="youtube">YouTube likes</h2>
+<p>Optionally, every like in Digger is also liked on your YouTube account, and unliking removes it. It needs a free Google API key (steps in READ ME FIRST and in Settings → YouTube likes). YouTube allows about 200 likes a day this way; when the limit is reached Digger waits for the daily reset. You can also add the likes you made before connecting.</p>
+
+<h2 id="settings">Settings reference</h2>
+<table>
+  <tr><th>Section</th><th>What's there</th></tr>
+  <tr><td>Use on your iPhone / Devices</td><td>QR code and addresses for the phone app; Copy link for another Mac; Restart Digger</td></tr>
+  <tr><td>Skim</td><td>Start point (%), length (seconds), carry on to the next record</td></tr>
+  <tr><td>Playback</td><td>Play my file instead of YouTube, auto gain and target level, YouTube volume, carry on to the next record</td></tr>
+  <tr><td>Downloads</td><td>Preset (Quick / Archive / Hand-pick), search depth, what to grab (track / release / release if ≤ N tracks), quality, format order, length tolerance, mix must match, hand-pick, download on like (+ delay), keep looking (+ how often), YouTube check, like on download, add not-found releases to the Discogs wantlist, files per user per day, compilations, track numbers, file names, lossless conversion, keep originals, Discogs link in comments, folders, listen port, Test Soulseek search</td></tr>
+  <tr><td>Tools</td><td>Link earlier downloads, Fix tags/names/artwork on all downloads</td></tr>
+  <tr><td>Rekordbox</td><td>Keep a rekordbox XML library, cue type (hot + memory / hot / memory / none), where the file goes, Update it now</td></tr>
+  <tr><td>YouTube likes</td><td>Connect, mirror likes, add earlier likes, disconnect</td></tr>
+  <tr><td>Discogs</td><td>Personal token</td></tr>
+</table>
+
+<h2 id="dp">Likes from the Discogs Player app</h2>
+<p>If the Discogs Player app is on this Mac, each time Digger starts it brings in the likes you made there since the last time, with any records Digger doesn't have yet. Likes you've removed in Digger aren't brought back. Settings → Discogs → <i>Bring in new likes from Discogs Player</i> does it straight away.</p>
+
+<h2 id="data">Your data</h2>
+<p>Everything Digger knows (your library, likes, plays, downloads list, settings, logins and search history) is kept in <code>Music/Digger Library</code>, separate from the app: <code>digger.db</code>, your Soulseek login in <code>sockseek.conf</code> (the name is historical), and <code>rekordbox.xml</code>. So you can replace or re-download the Digger app folder and it picks up where you left off. Nothing is sent anywhere except to Discogs, YouTube and Soulseek to do what you ask.</p>
+<p>To back up, copy the Digger Library folder. To remove Digger completely, delete the app folder and the Digger Library folder; your downloads stay where they are.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Digger">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="stylesheet" href="/static/phone/phone.css">
+<title>Digger</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-dig" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3a9 9 0 0 1 9 9"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" class="fill"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" class="fill"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7z" class="fill"/><path d="M18 5v14"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14L9 12z" class="fill"/><path d="M6 5v14"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h4c5 0 5 10 10 10h4M18 14l3 3-3 3M3 17h4c1.6 0 2.7-1 3.6-2.4M13.4 9.4C14.3 8 15.4 7 17 7h4M18 4l3 3-3 3"/></symbol>
+    <symbol id="i-skim" viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+    <symbol id="i-yt" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M10.5 9.5v5l4-2.5z" class="fill"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" class="fill"/><circle cx="12" cy="12" r="1.4" class="fill"/><circle cx="18" cy="12" r="1.4" class="fill"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/></symbol>
+  </defs>
+</svg>
+
+<main id="app">
+  <!-- Dig -->
+  <section class="tab" id="tab-dig" data-tab="dig">
+    <header class="bar">
+      <h1>Dig</h1>
+      <div class="seg" id="src" role="tablist" aria-label="Where to dig">
+        <button role="tab" data-src="local">Library</button><button role="tab" data-src="live">Discogs</button><button role="tab" data-src="bc">Bandcamp</button>
+      </div>
+      <div class="searchrow">
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Artist, title, label, cat no" enterkeyhint="search" autocomplete="off" spellcheck="false"></label>
+        <button class="chipbtn" id="open-filters"><svg class="ic"><use href="#i-filter"/></svg><span>Filters</span><b id="fcount" hidden></b></button>
+      </div>
+      <p class="sub" id="dig-count"></p>
+    </header>
+    <ul class="list" id="dig-list"></ul>
+    <p class="more" id="dig-more"></p>
+  </section>
+
+  <!-- Likes -->
+  <section class="tab" id="tab-likes" data-tab="likes" hidden>
+    <header class="bar">
+      <h1>Likes</h1>
+      <label class="search"><svg class="ic"><use href="#i-search"/></svg><input id="lq" type="search" placeholder="Search your likes" autocomplete="off" spellcheck="false"></label>
+      <div class="actions">
+        <button class="primary" id="likes-play"><svg class="ic"><use href="#i-play"/></svg>Play</button>
+        <button class="secondary" id="likes-shuffle"><svg class="ic"><use href="#i-shuffle"/></svg>Shuffle</button>
+        <label class="toggle"><input type="checkbox" id="likes-files"> Downloaded only</label>
+      </div>
+      <p class="sub" id="likes-count"></p>
+    </header>
+    <ul class="list" id="likes-list"></ul>
+  </section>
+
+  <!-- Downloads -->
+  <section class="tab" id="tab-dl" data-tab="dl" hidden>
+    <header class="bar">
+      <h1>Downloads</h1>
+      <p class="sub" id="dl-status"></p>
+    </header>
+    <div id="dl-body"></div>
+  </section>
+
+  <!-- Messages -->
+  <section class="tab" id="tab-msg" data-tab="msg" hidden>
+    <header class="bar">
+      <h1>Messages</h1>
+      <p class="sub" id="msg-status"></p>
+    </header>
+    <ul class="list" id="msg-list"></ul>
+  </section>
+</main>
+
+<!-- pushed pages: a release, a downloads section, a conversation -->
+<section class="page" id="page" hidden>
+  <header class="pagebar"><button class="iconbtn" id="page-back" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><b id="page-title"></b><span></span></header>
+  <div class="pagebody" id="page-body"></div>
+</section>
+
+<!-- the player that stays above the tabs -->
+<div id="mini" hidden>
+  <button class="minihit" id="mini-open" aria-label="Open player">
+    <img id="mini-cover" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">
+    <span class="minitext"><b id="mini-title"></b><span id="mini-artist"></span></span>
+  </button>
+  <button class="iconbtn" id="mini-like" aria-label="Like"><svg class="ic"><use href="#i-heart"/></svg></button>
+  <button class="iconbtn" id="mini-play" aria-label="Play"><svg class="ic"><use href="#i-play"/></svg></button>
+  <button class="iconbtn" id="mini-next" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
+  <i class="miniprog"><i id="mini-prog"></i></i>
+</div>
+
+<nav id="tabs" aria-label="Sections">
+  <button data-go="dig" class="on"><svg class="ic"><use href="#i-dig"/></svg><span>Dig</span></button>
+  <button data-go="likes"><svg class="ic"><use href="#i-heart"/></svg><span>Likes</span></button>
+  <button data-go="dl"><svg class="ic"><use href="#i-down"/></svg><span>Downloads</span><b class="badge" id="b-dl" hidden></b></button>
+  <button data-go="msg"><svg class="ic"><use href="#i-msg"/></svg><span>Messages</span><b class="badge" id="b-msg" hidden></b></button>
+</nav>
+
+<!-- full player -->
+<section id="player" hidden aria-label="Now playing">
+  <header class="pbar"><button class="iconbtn" id="p-close" aria-label="Close player"><svg class="ic"><use href="#i-back" transform="rotate(-90 12 12)"/></svg></button><span id="p-src"></span><button class="iconbtn" id="p-rel" aria-label="Open the record"><svg class="ic"><use href="#i-more"/></svg></button></header>
+  <div class="art"><img id="p-cover" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''"><div id="ytwrap"><div id="yt"></div></div></div>
+  <div class="ptitle"><div><b id="p-title"></b><span id="p-artist"></span></div><button class="iconbtn big" id="p-like" aria-label="Like"><svg class="ic"><use href="#i-heart"/></svg></button></div>
+  <div class="scrub"><input type="range" id="p-seek" min="0" max="1000" value="0" aria-label="Position"><div class="times"><span id="p-t"></span><span id="p-d"></span></div></div>
+  <div class="transport">
+    <button class="iconbtn" id="p-shuffle" aria-label="Shuffle"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+    <button class="iconbtn big" id="p-prev" aria-label="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
+    <button class="playbtn" id="p-play" aria-label="Play"><svg class="ic"><use href="#i-play"/></svg></button>
+    <button class="iconbtn big" id="p-next" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
+    <button class="iconbtn" id="p-skim" aria-label="Skim: play 40 seconds of each track"><svg class="ic"><use href="#i-skim"/></svg></button>
+  </div>
+  <div class="ptools" id="p-tools"></div>
+  <h2 class="upnext">Up next</h2>
+  <ul class="list compact" id="p-queue"></ul>
+</section>
+
+<!-- bottom sheet: filters, job actions -->
+<div id="scrim" hidden></div>
+<section id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <div id="sheet-body"></div>
+</section>
+
+<div id="toast" role="status"></div>
+<audio id="au" preload="auto" playsinline></audio>
+<script src="/static/phone/phone.js"></script>
+</body>
+</html>

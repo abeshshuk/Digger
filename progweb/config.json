@@ -1,0 +1,54 @@
+{
+  "seeds": [
+    "Guy Contact",
+    "Baldo",
+    "Aiden Francis",
+    "Spray",
+    "Young Marco",
+    "Manfredas",
+    "Ivan Smagghe",
+    "Sean Johnston",
+    "Sam Alfred",
+    "Alex Kassian",
+    "Jane Fitz",
+    "Konduku",
+    "Roza Terenzi",
+    "Midland",
+    "Felix Dickinson",
+    "Dresden",
+    "A Love From Outer Space"
+  ],
+  "seed_aliases_note": "Dresden / A Love From Outer Space mixes are caught by the DJ-name matching; add aliases here as extra seeds if needed",
+  "anti_seeds": [
+    "Guy J",
+    "Hernan Cattaneo",
+    "Khen",
+    "Guy Mantzur",
+    "Kamilo Sanclemente",
+    "Tale Of Us",
+    "Adriatique",
+    "Artbat",
+    "Anyma",
+    "Mind Against"
+  ],
+  "blocklist": [
+    "Various",
+    "Unknown Artist",
+    "Unknown",
+    "VA"
+  ],
+  "sources": [
+    "mixesdb",
+    "nts",
+    "mixcloud",
+    "youtube"
+  ],
+  "rounds": 2,
+  "decay": 0.5,
+  "expansion_tracks": 150,
+  "promote_per_round": 10,
+  "promote_min_seeds": 3,
+  "promote_min_affinity": 0.12,
+  "promote_max_anti": 0.1,
+  "delay_seconds": 1.0
+}

@@ -1,0 +1,51 @@
+#!/bin/bash
+# Digger.app: runs Digger in the background with an icon in the menu bar.
+# Script apps can be started in Intel mode (Rosetta) on Apple silicon; Digger's add-ons need Apple silicon
+if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then exec /usr/bin/arch -arm64 /bin/bash "$0" "$@"; fi
+APP="$(cd "$(dirname "$0")/../.." && pwd)"
+CONF="$HOME/Library/Application Support/Digger"
+mkdir -p "$CONF" "$HOME/Library/Logs"
+exec >>"$HOME/Library/Logs/Digger.app.log" 2>&1
+echo "== $(date) launching from $APP"
+
+say() { osascript -e "display dialog \"$1\" with title \"Digger\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1; }
+
+# Find the Digger folder: next to the app, else where it was last time, else ~/Digger
+DIR="$(dirname "$APP")"
+[ -f "$DIR/digger.py" ] || DIR="$(cat "$CONF/folder" 2>/dev/null)"
+[ -f "$DIR/digger.py" ] || DIR="$HOME/Digger"
+if [ ! -f "$DIR/digger.py" ]; then
+  say "Digger.app couldn't find the Digger folder. Put Digger.app back inside the Digger folder and open it from there once."
+  exit 1
+fi
+printf '%s' "$DIR" > "$CONF/folder"
+cd "$DIR"
+xattr -dr com.apple.quarantine . 2>/dev/null
+chmod +x bin/sockseek 2>/dev/null
+
+# Use the same tools as Terminal does (Python with Digger's add-ons, ffmpeg from Homebrew etc.);
+# apps opened from Finder otherwise only see the bare system folders
+SHELLPATH="$(/bin/zsh -lic 'printf %s "$PATH"' 2>/dev/null | tail -n 1)"
+[ -n "$SHELLPATH" ] && export PATH="$SHELLPATH:$PATH"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+PY="$(command -v python3)"
+[ -x "$PY" ] || PY=/usr/bin/python3
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+  xcode-select --install >/dev/null 2>&1
+  say "Digger needs Python 3, which comes with Apple's free Command Line Tools. Click Install in the window that appears, wait for it to finish, then open Digger again."
+  exit 1
+fi
+
+# The menu bar icon needs PyObjC: install it the first time
+if ! "$PY" -c 'import AppKit, PyObjCTools' >/dev/null 2>&1; then
+  osascript -e 'display notification "Setting up the menu bar icon. First time only, about a minute." with title "Digger"'
+  "$PY" -m pip install --user --quiet pyobjc-framework-Cocoa \
+    || "$PY" -m pip install --user --quiet --break-system-packages pyobjc-framework-Cocoa
+  if ! "$PY" -c 'import AppKit, PyObjCTools' >/dev/null 2>&1; then
+    say "Digger couldn't set up its menu bar icon (it needs to download PyObjC once). Check you're online and open Digger again. 'Open Digger.command' still works meanwhile."
+    exit 1
+  fi
+fi
+
+export DIGGER_APP="$APP"
+exec "$PY" "$DIR/menubar.py"

@@ -1,0 +1,97 @@
+DIGGER
+Find records, hear them, keep them. Browse Discogs and Bandcamp by style, year and label,
+follow what DJs play, play every record instantly, like what you hear, and download it from
+Soulseek, checked, tagged and filed ready for Rekordbox.
+
+New to it? Open "Digger - a quick look.pdf" first (2 minutes).
+
+
+WHAT YOU NEED
+- A Mac with Apple silicon (M1, M2, M3, M4 or later)
+- A Soulseek account: free. Type any new name and password and it's created the first time.
+- Optional: a Discogs token, so Digger can search all of Discogs
+  (discogs.com > Settings > Developers > Generate new token)
+
+
+INSTALL (about 5 minutes the first time)
+1. Unzip, and move the "Digger" folder somewhere permanent: your home folder is good.
+   Keep Digger.app inside the Digger folder.
+2. Double-click Digger.app.
+   macOS will say it can't check the app (it isn't from the App Store). Click Done, then
+   open System Settings > Privacy & Security, scroll down to the line about Digger and
+   click Open Anyway, then confirm. You only do this once.
+3. If macOS offers to install "command line developer tools", click Install and wait
+   (5-10 minutes). That's Apple's free Python, which Digger runs on. Then open Digger.app again.
+4. The first start takes about a minute (it sets up its menu bar icon). A record icon appears
+   in the Dock and the menu bar, and Digger opens in its own window.
+   If a box asks whether Python may accept incoming network connections, click Allow
+   (that's what lets your phone connect; Digger stays private to you).
+5. The welcome screen asks for your Soulseek name and password, a Discogs token (optional)
+   and a folder for downloads. Skip anything and add it later in Settings.
+   The first download takes a minute longer while Digger fetches its helpers
+   (Soulseek client, tagging, audio checking).
+
+Prefer no app? Double-click "Open Digger.command" instead (same Open Anyway step the first
+time). Digger runs in a Terminal window and opens in your browser; close the window to stop it.
+
+Drag Digger.app to the Dock to keep it handy. Menu bar icon > Open at Login starts it with the Mac.
+
+
+THE BASICS
+- Library / Discogs / Bandcamp (top left): where to dig. Library is everything you've opened,
+  liked or downloaded; Discogs searches all of Discogs; Bandcamp browses Bandcamp's Discover.
+- Filters: what's set shows as chips. Filters opens rows for genre, style, name, years,
+  release and more. Click a picked style again to leave it out instead.
+- Click a record to play it. Keys: Space play/pause, 1-9 jump through the track, arrows skip,
+  L like, G download, S skim, V hide the video, W who plays this, ? for the full list.
+- DJ web (left): type DJs you like, press Run, and see everything they've played. Who plays it
+  on any record shows other DJs; follow them as far as you like.
+- Downloads, Soulseek (messages, sharing) and Settings are on the left too.
+The full manual: "Digger Manual.html" in this folder, or press ? in Digger.
+
+
+SHARING (please read)
+Soulseek only works because everyone shares. Digger shares your download folder plus any
+folders you add in Settings > Soulseek, and it won't download from anyone until your files are
+confirmed shared. Many people ask for at least 1,000 files in 50 folders, so add a music
+folder or two. If someone messages you, it shows under Soulseek on the left. Digger never
+downloads from people who've banned or warned you until you mark them sorted there.
+
+
+GOOD TO KNOW
+- Quality: "320 and up" by default (Settings > Downloads). "Lossless only" for WAV/FLAC/AIFF.
+- Every download is compared with the original recording and gets a "how sure" score.
+  Downloads > Quality checks for fake lossless files and offers Find better.
+- Files are named "Artist - Title (Mix)" in Artist / Release (Year) folders, tagged with
+  artwork, and listed in a Rekordbox library file with cue points (manual: Rekordbox).
+- Bandcamp tracks play from YouTube (Bandcamp blocks other players).
+- If you open the Soulseek desktop app, Digger steps aside and carries on when you close it.
+
+
+ON YOUR PHONE (optional)
+Digger runs on the Mac; the phone gets its own app.
+1. In Digger: Settings > Use on your iPhone shows a QR code. Scan it, open it in Safari.
+2. Share > Add to Home Screen. The icon signs itself in, so you only scan once.
+Same Wi-Fi works straight away. Away from home: install Tailscale (free) on the Mac and the
+phone, signed into the same account, restart Digger and scan the new code.
+YouTube stops when the phone locks (YouTube's rule); downloaded tracks keep playing.
+
+
+IF SOMETHING GOES WRONG
+- "Digger.app can't be opened" or "can't be checked": Install step 2 (Open Anyway).
+- Nothing happens after a minute: menu bar icon > Show log, or use "Open Digger.command",
+  which shows what it's doing.
+- macOS says "slskd" can't be checked: Privacy & Security > Open Anyway for slskd, then
+  menu bar icon > Restart Digger.
+- Downloads say the listening port is in use: quit the Soulseek app, or change the listen port
+  in Settings > Downloads.
+- Soulseek won't connect: check your name and password (Settings > Run first-time setup again).
+- Discogs mode says Unauthorized: make a new Discogs token and paste it in Settings.
+
+
+UPDATING OR REMOVING
+- To update: quit Digger and replace everything in the Digger folder. Your library, likes,
+  settings and Soulseek login live separately in Music/Digger Library, so they're kept.
+- To remove: quit Digger, delete the Digger folder and Music/Digger Library, and in Terminal run
+    launchctl bootout gui/$(id -u)/local.digger.slskd
+  (stops the sharing service). Your downloads stay where they are.
