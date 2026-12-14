@@ -35,3 +35,30 @@ class Routes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BadInput(unittest.TestCase):
+    """Found by fuzzing: a body that isn't a JSON object, or a bad Content-Length, gets a 400, not a 500 or a hang."""
+    @classmethod
+    def setUpClass(cls):
+        import http.server, threading
+        cls.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), digger.Handler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def post(self, raw, headers=None):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+        c.request("POST", "/api/interact", body=raw, headers={"Content-Type": "application/json", **(headers or {})})
+        r = c.getresponse(); r.read(); c.close()
+        return r.status
+
+    def test_not_an_object(self):
+        self.assertEqual(self.post(b"[1]"), 400)
+        self.assertEqual(self.post(b"{x"), 400)
+
+    def test_bad_length(self):
+        self.assertEqual(self.post(b"{}", {"Content-Length": "-5"}), 400)

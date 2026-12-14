@@ -305,6 +305,84 @@ def _local_file(name, size, since):
     return max(sized)[1] if len(sized) == 1 else None      # renamed by slskd (odd characters): same size, just arrived
 
 
+def user_status(user):
+    """'online', 'away' or 'offline' from the Soulseek server (no search needed), or None if it couldn't say."""
+    try:
+        r = api("GET", f"/users/{urllib.parse.quote(user, safe='')}/status", timeout=15, retries=1) or {}
+    except Exception:
+        return None
+    pres = str(r.get("presence") or "").lower()
+    if pres in ("online", "away", "offline"):
+        return pres
+    if "isOnline" in r:
+        return "online" if r["isOnline"] else "offline"
+    return None
+
+
+# ------------------------------------------------------------------ friends
+# Your friends on Soulseek. slskd has no buddy list of its own; the nearest thing is a user group in its settings
+# file (slskd.yml, which it re-reads when it changes): people in it go to the front of your upload queue and get
+# their own slots. Digger keeps the list and writes that file. (slskd can't hide folders from everyone but friends,
+# so this is about who you upload to first, not what they can see.)
+FRIENDS_FILE = os.path.join(APP_DIR, "digger-friends.json")
+YML = os.path.join(APP_DIR, "slskd.yml")
+
+
+def friends():
+    try:
+        with open(FRIENDS_FILE, encoding="utf-8") as f:
+            return [u for u in json.load(f) if isinstance(u, str) and u.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def friends_yml(names):
+    q = lambda u: json.dumps(u, ensure_ascii=False)          # a JSON string is a valid YAML string, quotes and all
+    members = "".join(f"\n          - {q(u)}" for u in names) if names else " []"
+    return ("# Written by Digger: your Soulseek friends (Settings > Soulseek > Friends). Edits here are replaced.\n"
+            "transfers:\n  groups:\n    user_defined:\n      friends:\n        upload:\n          priority: 100\n"
+            "          strategy: firstinfirstout\n          slots: 10\n        members:" + members + "\n"
+            "shares:\n  filters:" + "".join(f"\n    - {json.dumps(r)}" for r in SHARE_FILTERS) + "\n")
+
+
+# files never shared, whatever folder they're in: slskd's usual junk, and YouTube rips (Digger names them "[YT]" or
+# "[YT+Apollo]") - other people on Soulseek don't want YouTube audio passed off as a real copy
+SHARE_FILTERS = (r"\.ini$", r"Thumbs.db$", r"\.DS_Store$", r"\[YT(\+Apollo)?\]")
+
+
+def write_friends(names=None):
+    names = friends() if names is None else names
+    os.makedirs(APP_DIR, exist_ok=True)
+    if os.path.exists(YML):
+        with open(YML, encoding="utf-8", errors="replace") as f:
+            old = f.read()
+        if old == friends_yml(names):
+            return
+        if not old.startswith("# Written by Digger") and any(ln.strip() and not ln.lstrip().startswith("#") for ln in old.splitlines()):
+            os.replace(YML, YML + ".before-digger")                  # someone's own settings: keep a copy
+    tmp = YML + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(friends_yml(names))
+    os.replace(tmp, YML)
+
+
+def set_friend(user, on):
+    user = str(user or "").strip()
+    if not user or len(user) > 100 or "\n" in user:
+        raise ValueError("that isn't a Soulseek username")
+    names = [u for u in friends() if u.lower() != user.lower()]
+    if on:
+        names.append(user)
+    names.sort(key=str.lower)
+    os.makedirs(APP_DIR, exist_ok=True)
+    tmp = FRIENDS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(names, f, ensure_ascii=False)
+    os.replace(tmp, FRIENDS_FILE)
+    write_friends(names)
+    return names
+
+
 class Handle:
     """Stands in for a sockseek process so Digger's Cancel button can stop a transfer."""
     def __init__(self):
@@ -462,6 +540,26 @@ def download_folder(user, files, staging, handle, max_bytes=None, quiet_min=8, o
 
 
 # ------------------------------------------------------------------ the extras sockseek can't do
+
+def _norm_dir(p):
+    return (p or "").replace("/", "\\").rstrip("\\").lower()
+
+
+def unlock_state(user, folders):
+    """Has this person unlocked these folders for you? Browses their whole share once.
+    -> {folder: "open" (you can download it now) | "locked" (still friends only) | "gone" (not in their share)},
+    or None if they couldn't be browsed (offline, or slskd not answering)."""
+    r = api("GET", f"/users/{urllib.parse.quote(user, safe='')}/browse", timeout=180, retries=1)
+    if not isinstance(r, dict):
+        return None
+    open_ = {_norm_dir(d.get("name")) for d in r.get("directories") or [] if d.get("files") or d.get("fileCount")}
+    locked = {_norm_dir(d.get("name")) for d in r.get("lockedDirectories") or []}
+    out = {}
+    for f in folders:
+        k = _norm_dir(f)
+        out[f] = "open" if k in open_ else "locked" if k in locked else "gone"
+    return out
+
 
 def browse_folder(user, folder):
     """List one folder of a user's share: [file dicts] (needs the user online)."""

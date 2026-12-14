@@ -1,11 +1,12 @@
 {
- "version": "2026.12.13.1",
- "date": "13 Dec 2026",
+ "version": "2026.12.14.1",
+ "date": "14 Dec 2026",
  "notes": [
-  "DJ web: start from DJs you like, see everything they've played, follow who plays what",
-  "Filters as one line of chips plus a drawer of rows",
-  "Bandcamp tracks play from YouTube",
-  "Tracks that can be found on YouTube are no longer skipped",
-  "Updates from inside Digger (this button)"
+  "Downloads rebuilt: four lanes (Working, Needs you, Not found, Done), Yes / No with Undo, tags, tick boxes, Info on every row",
+  "Library check page: files gone from the drive, and a nightly check",
+  "AcoustID: checks every download's name by its sound, and renames when it's sure",
+  "Your phone works as a remote for the Mac, and its Downloads page matches the Mac's",
+  "Import Spotify playlists; whole-album videos get the whole release; Discogs searches remembered",
+  "Soulseek: add friends, spot when someone unlocks for you, YouTube rips are never shared"
  ]
 }

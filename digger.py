@@ -13,6 +13,8 @@ keeps working untouched. Options:
     --from PATH        copy from a different discogs.db on first run
     --no-browser       don't open the browser
 """
+import time as _boot_time
+BOOT = int(_boot_time.time() * 1000)            # changes on every start: pages use it to notice a restart
 import argparse
 import hmac
 import html
@@ -44,6 +46,7 @@ import djweb  # noqa: E402
 import webdig  # noqa: E402
 import webinfo  # noqa: E402
 import updater  # noqa: E402
+import remote  # noqa: E402
 import bandcamp  # noqa: E402
 import archive  # noqa: E402
 import messages  # noqa: E402
@@ -822,6 +825,14 @@ def browse_where(c, p, skip=()):
     # only get their videos once Digger has looked them up (and ones with none get searched on YouTube)
     if one("videos") != "any" and not one("source"):
         where.append("a.discogs_release_id IN (SELECT album_id FROM album_videos)")
+    # your library: records you've done more than play - a liked track, a download (done or on its way), or
+    # brought in from a source you imported (DJ web, Spotify, Bandcamp, a list). The rest stay in the background.
+    if status not in ("played", "everything") and not one("source"):
+        where.append("""(a.discogs_release_id IN (SELECT album_id FROM user_interactions WHERE interaction_type='liked')
+                        OR a.discogs_release_id IN (SELECT album_id FROM dg_files)
+                        OR a.discogs_release_id IN (SELECT album_id FROM dg_queue WHERE status NOT IN ('cancelled'))
+                        OR a.discogs_release_id IN (SELECT album_id FROM dg_release_sources)
+                        OR a.discogs_release_id IN (SELECT album_id FROM dg_release_meta WHERE origin IN ('djweb', 'import', 'bandcamp', 'spotify')))""")
     return where, args
 
 
@@ -911,14 +922,25 @@ def live_search(c, p):
         lead = min(styles, key=count)
     searches = styles if (mode_any and len(styles) > 1) else [lead]
     results, total, pages = [], 0, 1
-    for st_ in searches:
-        j = API.get("/database/search", dict(params, style=st_), token=setting(c, "discogs_token"))
-        if not j:
-            continue
-        pg = j.get("pagination", {})
-        total += pg.get("items", 0)
-        pages = max(pages, pg.get("pages", 1))
-        results.append(j.get("results", []))
+    # each Discogs page is remembered for two weeks: running the same search again starts where it is, not from scratch
+    c.execute("CREATE TABLE IF NOT EXISTS dg_live_cache (key TEXT PRIMARY KEY, data TEXT, at REAL)")
+    ckey = json.dumps([params, searches], sort_keys=True, default=str)
+    hit = c.execute("SELECT data FROM dg_live_cache WHERE key=? AND at > ?", (ckey, time.time() - 14 * 86400)).fetchone()
+    if hit:
+        results, total, pages = json.loads(hit[0])
+    else:
+        for st_ in searches:
+            j = API.get("/database/search", dict(params, style=st_), token=setting(c, "discogs_token"))
+            if not j:
+                continue
+            pg = j.get("pagination", {})
+            total += pg.get("items", 0)
+            pages = max(pages, pg.get("pages", 1))
+            results.append(j.get("results", []))
+        if results:
+            c.execute("INSERT OR REPLACE INTO dg_live_cache VALUES (?,?,?)", (ckey, json.dumps([results, total, pages]), time.time()))
+            if random.random() < 0.02:
+                c.execute("DELETE FROM dg_live_cache WHERE at < ?", (time.time() - 14 * 86400,))
     merged, seen_ids = [], set()
     for k in range(max((len(r) for r in results), default=0)):      # interleave so each style gets a fair share
         for r in results:
@@ -1214,6 +1236,7 @@ def release(c, aid, fetch=True):
         f = files.get(v["id"])
         videos.append({"id": v["id"], "yt_title": v["title"], "artist": clean(lab["artist"]) or clean(a["artist"]),
                        "title": lab["title"], "position": lab.get("position"), "seconds": lab.get("seconds"),
+                       "whole": downloads.whole_release_video(c, aid, v["id"]),
                        "dead": 0 if v["id"] in alts else (v["dead"] or 0), "liked": v["id"] in liked, "played": v["id"] in played,
                        "alt": alts[v["id"]][0] if v["id"] in alts else None,
                        "alt_searched": v["id"] in searched, "found": v["id"] in found_by_search,
@@ -1286,6 +1309,16 @@ def similar(c, aid, limit=30, unplayed=False, offset=0):
     st = [r[0] for r in c.execute("""SELECT s.style_id FROM album_styles s JOIN
              (SELECT style_id, COUNT(*) n FROM album_styles GROUP BY style_id) f ON f.style_id=s.style_id
              WHERE s.album_id=? ORDER BY f.n""", (aid,))]
+    extra_names = []
+    if str(aid).startswith("web:"):              # a DJ web record: its styles come from where it was found (Bandcamp, Discogs...)
+        w = webinfo.info(c, aid) or {}
+        extra_names = [x for x in (w.get("styles") or []) + (w.get("genres") or []) if x]
+        if extra_names and not st:
+            st = [r[0] for r in c.execute(f"""SELECT s.id FROM styles s JOIN (SELECT style_id, COUNT(*) n FROM album_styles GROUP BY style_id) f
+                     ON f.style_id=s.id WHERE s.name IN ({','.join('?' * len(extra_names))}) ORDER BY f.n""", extra_names)]
+    gn = [r[0] for r in c.execute("SELECT genre_id FROM album_genres WHERE album_id=?", (aid,))]
+    if not gn and extra_names:
+        gn = [r[0] for r in c.execute(f"SELECT id FROM genres WHERE name IN ({','.join('?' * len(extra_names))})", extra_names)]
     people = [r[0] for r in c.execute("""SELECT DISTINCT name FROM dg_credits WHERE album_id=? AND
              (role LIKE '%Remix%' OR role LIKE '%Producer%' OR role LIKE '%Vocal%' OR role LIKE '%Written%')""", (aid,))]
     cand = set()
@@ -1305,6 +1338,15 @@ def similar(c, aid, limit=30, unplayed=False, offset=0):
              WHERE x.style_id=? AND ABS(COALESCE(b.released_year,0)-?)<=2 LIMIT 600""", (st[0], a["released_year"] or 0))
     if st:                                       # a wider ring for scrolling on: any of its styles, any year
         q(f"SELECT DISTINCT album_id FROM album_styles WHERE style_id IN ({','.join('?' * len(st))}) LIMIT 3000", st)
+    if gn and len(cand) < 1500:                  # rarer styles: its genre (Electronic, Funk...) from around its time
+        q(f"""SELECT g.album_id FROM album_genres g JOIN albums b ON b.discogs_release_id=g.album_id
+              WHERE g.genre_id IN ({','.join('?' * len(gn))}) AND ABS(COALESCE(b.released_year,0)-?)<=4 LIMIT 2000""",
+          gn + [a["released_year"] or 0])
+    if len(cand) < 300 and str(aid).startswith("web:"):   # a DJ web record with nothing known about it: the rest of its run
+        q("""SELECT r2.album_id FROM dg_release_sources r1 JOIN dg_release_sources r2 ON r2.source_id=r1.source_id
+             WHERE r1.album_id=? LIMIT 1500""", (aid,))
+    if len(cand) < 300 and a["released_year"]:   # nothing to go on: records from the same few years
+        q("SELECT discogs_release_id FROM albums WHERE ABS(COALESCE(released_year,0)-?)<=2 LIMIT 1500", (a["released_year"],))
     cand.discard(aid)
     if not cand:
         return []
@@ -1313,7 +1355,7 @@ def similar(c, aid, limit=30, unplayed=False, offset=0):
                          FROM albums a WHERE discogs_release_id IN ({','.join('?' * len(cl))})""", cl).fetchall()
     sty = styles_of(c, cl)
     mine = set(r[0] for r in c.execute("""SELECT st.name FROM album_styles s JOIN styles st ON st.id=s.style_id
-                                         WHERE s.album_id=?""", (aid,)))
+                                         WHERE s.album_id=?""", (aid,))) | set(extra_names)
     cred = {}
     if people:
         for r in c.execute(f"SELECT DISTINCT album_id, name FROM dg_credits WHERE name IN ({','.join('?' * len(people))})", people):
@@ -1722,8 +1764,18 @@ def phone_urls(port):
     return {"urls": out, "tailscale": bool(ts) or any(o["kind"].startswith("tailscale") for o in out)}
 
 
+# what a request with a wrong shape raises (missing field, list where a dict was expected, a word where a number
+# was expected): answered 400 with a one-line log, not a 500 with a traceback
+BAD_INPUT = (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError, sqlite3.InterfaceError, sqlite3.ProgrammingError)
+
+
+class BadRequest(Exception):
+    pass
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = 60                                  # a client that stops sending (or never sends the body it promised) is dropped
 
     def allowed(self, parsed):
         """Requests from this Mac are always fine; others need the access key (link once, then cookie).
@@ -1783,9 +1835,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def send(self, code, body, ctype="application/json"):
         self._sent = True
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        data = body if isinstance(body, bytes) else json.dumps(body, separators=(",", ":")).encode()
+        zipped = len(data) > 16384 and ctype.startswith(("application/json", "text/")) \
+            and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if zipped:                                 # the Downloads list is megabytes: a phone or laptop away gets a tenth of it
+            import gzip
+            data = gzip.compress(data, 5)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if zipped:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -1793,7 +1853,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def static(self, rel):
         path = os.path.normpath(os.path.join(HERE, "static", rel))
-        if not path.startswith(os.path.join(HERE, "static")) or not os.path.isfile(path):
+        if not path.startswith(os.path.join(HERE, "static") + os.sep) or not os.path.isfile(path):
             return self.send(404, {"error": "not found"})
         ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".mp3": "audio/mpeg",
@@ -1911,6 +1971,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, out)
         except (BrokenPipeError, ConnectionResetError):
             pass                                   # the browser went away mid-reply: nothing to do
+        except BadRequest as e:
+            self._reply_bad(str(e))
+        except BAD_INPUT as e:
+            print(f"Bad request {self.command} {self.path[:120]}: {type(e).__name__}: {str(e)[:200]}")
+            self._reply_bad(f"bad request ({type(e).__name__}: {str(e)[:200]})")
         except Exception as e:
             import traceback
             traceback.print_exc()
@@ -1919,14 +1984,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+    def _reply_bad(self, msg):
+        try:
+            self.send(400, {"error": msg})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
         parts = [x for x in u.path.split("/") if x]
-        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 <= n <= 50_000_000:
+            self.close_connection = True
+            return self._reply_bad("bad Content-Length")
         if not self.allowed(u):
             return
         try:
-            body = json.loads(self.rfile.read(n) or b"{}")
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except (ValueError, UnicodeDecodeError) as e:
+                raise BadRequest(f"the body isn't JSON: {e}")
+            if not isinstance(body, dict):
+                raise BadRequest("the body must be a JSON object")
             c = connect()
             try:
                 ep = parts[1] if len(parts) > 1 else ""
@@ -1944,6 +2026,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, out)
         except (BrokenPipeError, ConnectionResetError):
             pass                                   # the browser went away mid-reply: nothing to do
+        except BadRequest as e:
+            self._reply_bad(str(e))
+        except BAD_INPUT as e:
+            print(f"Bad request {self.command} {self.path[:120]}: {type(e).__name__}: {str(e)[:200]}")
+            self._reply_bad(f"bad request ({type(e).__name__}: {str(e)[:200]})")
         except Exception as e:
             import traceback
             traceback.print_exc()
@@ -2061,7 +2148,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def get_status_lite(self, c, p, parts, u, ep):  # for the menu bar app: cheap to ask every few seconds
         counts = {r[0]: r[1] for r in c.execute("SELECT status, COUNT(*) FROM dg_queue GROUP BY 1")}
-        out = {"ok": True, "counts": counts, "paused": downloads.WORKER.paused, "pid": os.getpid()}
+        out = {"ok": True, "counts": counts, "paused": downloads.WORKER.paused, "pid": os.getpid(), "boot": BOOT}
         return out
 
     def get_tunnel(self, c, p, parts, u, ep):
@@ -2111,7 +2198,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def get_dlsettings(self, c, p, parts, u, ep):
         st = downloads.settings(c)
-        out = {"settings": st, "presets": downloads.PRESETS, "root": downloads.root_dir(st),
+        import official
+        out = {"settings": st, "presets": downloads.PRESETS, "root": downloads.root_dir(st), "shops_failing": dict(official.LAST),
                "config_found": os.path.isfile(downloads.conf_path(st)), "config_path": downloads.conf_path(st),
                "soulseek": downloads.soulseek.status(),
                "app": {"open": downloads.app_open(), "scan": downloads.APP.get("scan"),
@@ -2156,6 +2244,70 @@ class Handler(http.server.BaseHTTPRequestHandler):
         n = c.execute("SELECT COUNT(*), SUM(cues IS NOT NULL) FROM dg_files").fetchone()
         out = dict(rekordbox.STATE, path=rekordbox.xml_path(st), files=n[0], analysed=n[1] or 0)
         return out
+
+    def post_delete_jobs(self, c, body, parts, u, ep):
+        return downloads.delete_jobs(c, body.get("ids") or [])
+
+    def post_acoustid(self, c, body, parts, u, ep):
+        act = body.get("action")
+        if act == "ok":                              # you've listened: the name's fine, take the flag off
+            downloads._quality_table(c)
+            c.execute(downloads.AC_SCHEMA)
+            c.execute("UPDATE dg_acoustid SET ok=1 WHERE path=?", (str(body.get("path") or ""),))
+            c.commit()
+            return {"ok": True}
+        if act == "rename_sure":                     # take AcoustID's name wherever it's sure and the sound agrees
+            return downloads.ac_rename_sure(c)
+        if act == "rename":                          # this one file
+            new = downloads.ac_rename(c, str(body.get("path") or ""))
+            return {"ok": True, "path": new} if new else {"error": "AcoustID isn't sure of another name for that file"}
+        if act == "scan":
+            if not (downloads.settings(c).get("acoustid_key") or "").strip():
+                return {"error": "Add your AcoustID key first: Settings → Finding tracks"}
+            root = str(body.get("root") or "") or downloads.root_dir(downloads.settings(c))
+            return downloads.quality_scan(connect, root, only_ac=True)
+        if act == "test":                            # the key works and fpcalc is there
+            import acoustid_check
+            key = str(body.get("key") or downloads.settings(c).get("acoustid_key") or "").strip()
+            if not key:
+                return {"error": "No key yet"}
+            try:
+                acoustid_check.fpcalc()
+            except Exception as e:
+                return {"error": f"Couldn't get fpcalc (Chromaprint): {e}"}
+            data = urllib.parse.urlencode({"client": key, "duration": 30, "fingerprint": "AQAAAA", "format": "json"}).encode()
+            try:
+                j = json.loads(urllib.request.urlopen(urllib.request.Request(acoustid_check.API, data=data), timeout=15).read())
+            except urllib.error.HTTPError as e:
+                j = json.loads(e.read() or b"{}")
+            msg = ((j.get("error") or {}).get("message") or "").lower()
+            if "api key" in msg or "client" in msg:
+                return {"error": "AcoustID doesn't know that key"}
+            return {"ok": True}
+        return {"error": "unknown action"}
+
+    def get_friends(self, c, p, parts, u, ep):
+        return {"friends": downloads.slskd_backend.friends()}
+
+    def post_friends(self, c, body, parts, u, ep):
+        return {"friends": downloads.slskd_backend.set_friend(body.get("user"), bool(body.get("on", True)))}
+
+    def get_remote_cmds(self, c, p, parts, u, ep):
+        after = int((p.get("after") or ["-1"])[0])
+        return remote.wait((p.get("id") or [""])[0], after, self.is_local())
+
+    def get_remote_now(self, c, p, parts, u, ep):
+        return remote.now(PLAYER["id"])
+
+    def post_remote_now(self, c, body, parts, u, ep):
+        remote.set_now(body.get("id"), body.get("state"))
+        return {"ok": True}
+
+    def post_remote_cmd(self, c, body, parts, u, ep):
+        try:
+            return remote.send(body, PLAYER["id"])
+        except ValueError as e:
+            return {"error": str(e)}
 
     def post_claim(self, c, body, parts, u, ep):
         PLAYER["id"] = str(body.get("id") or "")[:40] or None
@@ -2256,6 +2408,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return out
 
     def post_grab(self, c, body, parts, u, ep):
+        if not isinstance(body.get("album_id"), (str, int)) or not re.fullmatch(r"[\w:.-]{1,80}", str(body["album_id"])):
+            raise BadRequest("album_id should be a release id")
         ensure_details(c, str(body["album_id"]))
         if body.get("video_id"):
             release(c, str(body["album_id"]), fetch=False)       # makes sure the video is labelled
@@ -2272,8 +2426,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return out
 
     def post_queue(self, c, body, parts, u, ep):
-        out = downloads.action(c, int(parts[2]), parts[3], body)
+        out = downloads.act_with_undo(c, int(parts[2]), parts[3], body)
         return out
+
+    def post_undo(self, c, body, parts, u, ep):
+        return downloads.undo(c, int(body.get("undo") or 0))
 
     def post_import(self, c, body, parts, u, ep):
         out = imports.start(connect, sys.modules[__name__], body.get("url", ""))
@@ -2399,6 +2556,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def post_unlocked_by(self, c, body, parts, u, ep):
         return downloads.unlocked_by(c, str(body.get("user") or ""))
+
+    def get_library_gone(self, c, p, parts, u, ep):
+        out = downloads.library_gone(c)
+        r = c.execute("SELECT value FROM dg_settings WHERE key='library_last'").fetchone()
+        out["last"] = json.loads(r[0]) if r else None
+        return out
+
+    def post_library_gone(self, c, body, parts, u, ep):
+        return downloads.library_gone_fix(c, str(body.get("action") or ""), body.get("keys") or [])
+
+    def get_unlock_checks(self, c, p, parts, u, ep):
+        return {"checks": downloads.unlock_checks(c), "targets": downloads.unlock_targets(c)}
+
+    def post_unlock_check(self, c, body, parts, u, ep):
+        return downloads.unlock_once(c, only=str(body.get("user") or "") or None)
 
     def post_queue_by_sound(self, c, body, parts, u, ep):
         return downloads.by_sound_all(c, "check" if body.get("which") == "check" else "notfound")
@@ -2625,6 +2797,11 @@ GET_ROUTES = [            # endpoint, extra condition, Handler method: first mat
     ("artwork", None, "get_artwork"),
     ("wantlist", None, "get_wantlist"),
     ("rekordbox", None, "get_rekordbox"),
+    ("remote_cmds", None, "get_remote_cmds"),
+    ("unlock_checks", None, "get_unlock_checks"),
+    ("library_gone", None, "get_library_gone"),
+    ("friends", None, "get_friends"),
+    ("remote_now", None, "get_remote_now"),
 ]
 
 
@@ -2632,6 +2809,11 @@ POST_ROUTES = [            # endpoint, extra condition, Handler method: first ma
     ("web", None, "post_web"),
     ("update", lambda h, parts: True, "post_update"),
     ("claim", None, "post_claim"),
+    ("remote_now", None, "post_remote_now"),
+    ("remote_cmd", None, "post_remote_cmd"),
+    ("friends", None, "post_friends"),
+    ("acoustid", None, "post_acoustid"),
+    ("delete_jobs", None, "post_delete_jobs"),
     ("apollo", lambda h, parts: h.is_local(), "post_apollo"),
     ("use_main_mac", lambda h, parts: h.is_local(), "post_use_main_mac"),
     ("messages_read_all", None, "post_messages_read_all"),
@@ -2657,6 +2839,9 @@ POST_ROUTES = [            # endpoint, extra condition, Handler method: first ma
     ("queue_retry", None, "post_queue_retry"),
     ("queue_by_sound", None, "post_queue_by_sound"),
     ("unlocked_by", None, "post_unlocked_by"),
+    ("unlock_check", None, "post_unlock_check"),
+    ("undo", None, "post_undo"),
+    ("library_gone", None, "post_library_gone"),
     ("delete_download", None, "post_delete_download"),
     ("delete_downloads", None, "post_delete_downloads"),
     ("gone_rekordbox", None, "post_gone_rekordbox"),
@@ -2738,6 +2923,10 @@ def main():
             print(f"Cleared {n} old 'no other upload' answers so those tracks are looked for again")
     except Exception as e:
         print(f"Couldn't clear old 'no other upload' answers: {e}")
+    try:
+        downloads.slskd_backend.write_friends()                    # slskd's settings file carries your Soulseek friends
+    except Exception as e:
+        print(f"Couldn't write the friends list for slskd: {e}")
     djweb.start(connect, sys.modules[__name__])          # DJ web records -> Discogs sources, at background pace
     try:
         webdig.import_first_scan(os.path.join(os.path.dirname(os.path.abspath(__file__)), "djweb"))

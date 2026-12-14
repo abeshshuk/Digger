@@ -246,7 +246,8 @@ class Digger(NSObject):
                 st["up"] = False
                 if self.proc and self.proc.poll() is not None and not self.quitting:
                     now = time.time()
-                    self.crashes = [t for t in self.crashes if now - t < 300] + [now]
+                    if self.proc.returncode != 3:          # 3 = you pressed Restart (or an update): not a crash
+                        self.crashes = [t for t in self.crashes if now - t < 300] + [now]
                     if len(self.crashes) <= 3:
                         st["text"] = "Stopped unexpectedly · restarting"
                         self.startServer()

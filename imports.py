@@ -3,6 +3,7 @@
 Discogs: a seller's shop, a user's list, collection or wantlist, a label, an artist, a master (all its
 versions) or a single release. These are imported into your library as a "source" you can filter by.
 YouTube: a playlist or a channel. These open as a temporary list in the player.
+Spotify: a public playlist or an album (spotify.py), saved as a source like Discogs ones.
 """
 import re
 import threading
@@ -184,10 +185,17 @@ def run(connect, digger, sid, kind, ref):
 
 
 def start(connect, digger, url):
+    import spotify
+    if spotify.parse(url):                       # a Spotify playlist or album: read straight away, no Discogs needed
+        c = connect()
+        try:
+            return spotify.import_source(c, url)
+        finally:
+            c.close()
     kind, ref = parse(url)
     if not kind:
         return {"error": "That doesn't look like a Discogs seller, list, collection, wantlist, label, artist, master or "
-                         "release link, or a YouTube playlist or channel"}
+                         "release link, a YouTube playlist or channel, or a Spotify playlist or album"}
     if kind.startswith("yt_"):
         import altvideo
         try:

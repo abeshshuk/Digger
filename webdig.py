@@ -440,7 +440,7 @@ def ensure_album(c, t, origin="djweb"):
     if not c.execute("SELECT 1 FROM albums WHERE discogs_release_id=?", (aid,)).fetchone():
         lab = t.get("label") or ""
         c.execute("INSERT OR IGNORE INTO albums (discogs_release_id, artist, title, label, format) VALUES (?,?,?,?,?)",
-                  (aid, t["artist"], t["title"], lab or None, "DJ web"))
+                  (aid, t["artist"], t["title"], lab or None, "Spotify" if origin == "spotify" else "DJ web"))
         c.execute("INSERT OR IGNORE INTO youtube_videos (id, title, url) VALUES (?,?,?)", (vid, f'{t["artist"]} - {t["title"]}', ""))
         c.execute("INSERT OR IGNORE INTO album_videos (album_id, video_id, order_index) VALUES (?,?,0)", (aid, vid))
         c.execute("INSERT OR REPLACE INTO dg_video_label VALUES (?,?,?,?,?,?,?)", (aid, vid, t["artist"], t["title"], "1", None, "djweb"))
