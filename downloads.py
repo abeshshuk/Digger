@@ -526,6 +526,8 @@ def queue_list(c, limit=2000):
         full = json.loads(r["log"] or "[]")
         d["log"] = full[-12:]
         d["certainty"], d["certainty_why"] = certainty(r, full, ac_get(c, r["path"]) if r["path"] else None)
+        if r["status"] == "downloading":
+            d["bps"], d["eta"] = rate_of(r["id"])
         if r["path"] and r["status"] in ("check", "done") and not isfile_cached(r["path"]):
             d["missing"] = True                         # moved or deleted outside Digger: don't offer to play it
         if r["path"] and r["status"] == "done":
@@ -589,7 +591,7 @@ def queue_list(c, limit=2000):
 
 # ------------------------------------------------------------------ undo (Yes, No) for a few minutes
 UNDO_SCHEMA = "CREATE TABLE IF NOT EXISTS dg_undo (id INTEGER PRIMARY KEY AUTOINCREMENT, act TEXT, job TEXT, files TEXT, moves TEXT, at REAL)"
-UNDO_ACTS = ("right", "reject", "keep_retry", "keep_stop", "delete", "clear")
+UNDO_ACTS = ("right", "reject", "replace", "keep_retry", "keep_stop", "delete", "clear")
 UNDO_MINUTES = 10
 class _Moves(threading.local):
     def __init__(self):
@@ -690,7 +692,7 @@ def action(c, jid, act, body):
     elif act == "yt_upscale":
         if r["status"] in ("searching", "downloading", "verifying"):
             return {"error": "it's busy - try when it has stopped"}
-        if r["path"] and (os.sep + HOLD_DIR + os.sep) in (r["path"] or ""):
+        if r["path"] and is_held(r["path"]):
             return {"error": "decide on the file waiting to be checked first"}
         c.execute("UPDATE dg_queue SET status='downloading', progress=NULL, error=?, updated=? WHERE id=?",
                   ("Getting the YouTube audio to upscale", now(), jid))
@@ -701,6 +703,18 @@ def action(c, jid, act, body):
         if r["status"] != "done" or not r["path"] or not os.path.isfile(r["path"]):
             return {"error": "no downloaded file to replace"}
         look_for_better(c, r["album_id"], r["video_id"], r["path"], jid=jid, reject=(r["user"], r["file"]))
+    elif act == "replace":
+        # Find better and No in one: look for another copy, never this one again. The current file stays until a copy
+        # arrives that is more sure to be the track, or as sure and better quality (see run_track)
+        if r["status"] not in ("done", "check") or not r["path"] or not os.path.isfile(r["path"]):
+            return {"error": "no downloaded file to replace"}
+        old_score = r["verify_score"]
+        jid2 = look_for_better(c, r["album_id"], r["video_id"], r["path"], jid=jid, reject=(r["user"], r["file"]),
+                               note=f"Looking for another copy - {os.path.basename(r['path'])} stays until a surer or better one arrives")
+        lg = json.loads((c.execute("SELECT log FROM dg_queue WHERE id=?", (jid2,)).fetchone() or ["[]"])[0] or "[]")
+        lg.append(f"replace_mode: {'' if old_score is None else old_score}")
+        c.execute("UPDATE dg_queue SET log=? WHERE id=?", (json.dumps(lg[-60:]), jid2))
+        c.commit()
     elif act == "upscale":
         # a lossy download that doesn't reach the top (a low bitrate or a fake 320): rebuild it with Apollo
         if r["status"] != "done" or not r["path"] or not os.path.isfile(r["path"]):
@@ -714,9 +728,9 @@ def action(c, jid, act, body):
         why = relmatch_tried(c, r["album_id"], r["video_id"])
         if why:
             return {"error": why[0].upper() + why[1:]}
-        held = r["path"] if r["status"] == "check" and r["path"] and (os.sep + HOLD_DIR + os.sep) in r["path"] \
+        held = r["path"] if r["status"] == "check" and r["path"] and is_held(r["path"]) \
             and os.path.isfile(r["path"]) else None
-        if r["status"] == "done" and r["path"] and (os.sep + HOLD_DIR + os.sep) in r["path"]:
+        if r["status"] == "done" and r["path"] and is_held(r["path"]):
             return {"error": "decide on the file waiting to be checked first"}
         # a file waiting to be checked stays where it is: it goes back to To check if the release doesn't turn up
         log = json.loads(r["log"] or "[]") + ([f"held while matching: {r['user']}|{r['file']}|{held}"] if held else []) \
@@ -745,7 +759,7 @@ def action(c, jid, act, body):
         c.execute("UPDATE dg_files SET verified=1 WHERE album_id=? AND video_id IS ?", (r["album_id"], r["video_id"]))
         c.execute("DELETE FROM dg_queue WHERE id=?", (jid,))
     elif act == "accept":
-        held = r["path"] and (os.sep + HOLD_DIR + os.sep) in r["path"] and os.path.isfile(r["path"])
+        held = r["path"] and is_held(r["path"]) and os.path.isfile(r["path"])
         if held and r["video_id"]:
             # confirmed: now give it its proper name, tags and place in the library
             s = settings(c)
@@ -1140,7 +1154,7 @@ def sweep_empty(c):
         return 0
     if not os.path.isdir(root):
         return 0
-    keep = {".slskd", ".staging", HOLD_DIR, "_Kept"}
+    keep = {".slskd", ".staging", HOLD_DIR, *OLD_HOLDS, "_Kept"}
     empty, gone = {}, 0
     for d, dirs, files in os.walk(root, topdown=False):
         rel = os.path.relpath(d, root)
@@ -1341,7 +1355,7 @@ def keep_filed(c, r, s, digest=None):
     -> (new path, how it was named)"""
     path = r["path"]
     artist, title, album, how = kept_identity(c, r, path)
-    folder = os.path.join(root_dir(s), safe(main_artist(artist) or artist or "Unknown artist"))
+    folder = os.path.join(root_dir(s), LANE_KEPT, safe(main_artist(artist) or artist or "Unknown artist"))
     if album:
         folder = os.path.join(folder, safe(album))
     name = safe(f"{artist} - {title}" if artist else title) or os.path.splitext(os.path.basename(path))[0]
@@ -1558,7 +1572,16 @@ def file_seconds(path):
     return None
 
 
-HOLD_DIR = "_To check"
+HOLD_DIR = "Check"              # files waiting for you to say if they're the track (was "_To check", then "Needs you")
+OLD_HOLD = "_To check"
+OLD_HOLDS = (OLD_HOLD, "Needs you")
+# the download folder, split like the Downloads lanes: Done/Artist/Release (Year)/..., Could be better/..., Kept/...
+LANE_DONE, LANE_BETTER, LANE_KEPT = "Done", "Could be better", "Kept"
+LANES = (LANE_DONE, LANE_BETTER, LANE_KEPT)
+
+
+def is_held(p):
+    return bool(p) and any((os.sep + h + os.sep) in p for h in (HOLD_DIR, *OLD_HOLDS))
 KEEP_DIR = "_Kept"            # files you kept that weren't the track you were after
 
 
@@ -1795,6 +1818,23 @@ def ac_sure_name(res):
     return rec.get("artist") or "", rec["title"]
 
 
+PATH_TABLES = ("dg_files", "dg_queue", "dg_acoustid", "dg_quality")
+
+
+def repath(c, old, new, folder=False):
+    """A file (or, with folder=True, everything under a folder) moved: everything that points at it follows."""
+    for t in PATH_TABLES:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone():
+            continue
+        if folder:
+            a, b = old.rstrip(os.sep) + os.sep, new.rstrip(os.sep) + os.sep
+            # lower(): a Mac's disk ignores case, so "Leftfield/..." and "LeftField/..." can both point into this folder
+            c.execute(f"UPDATE OR IGNORE {t} SET path=? || substr(path, ?) WHERE lower(substr(path, 1, ?))=lower(?)", (b, len(a) + 1, len(a), a))
+            c.execute(f"UPDATE OR IGNORE {t} SET path=? WHERE lower(path) IN (lower(?), lower(?))", (new.rstrip(os.sep), old.rstrip(os.sep), a))
+        else:
+            c.execute(f"UPDATE OR IGNORE {t} SET path=? WHERE path=?", (new, old))
+
+
 def ac_rename(c, path):
     """A filed download AcoustID is sure is named wrong: rename the file and rewrite its artist and title tags
     to AcoustID's, in the same folder. Everything that points at the file follows it."""
@@ -1820,9 +1860,7 @@ def ac_rename(c, path):
     if new != path:
         shutil.move(path, new)
         UNDO_MOVES.append((path, new))
-    for t, col in (("dg_files", "path"), ("dg_queue", "path"), ("dg_acoustid", "path"), ("dg_quality", "path")):
-        if c.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone():
-            c.execute(f"UPDATE {t} SET {col}=? WHERE {col}=?", (new, path))
+    repath(c, path, new)
     c.execute("UPDATE dg_acoustid SET ok=1 WHERE path=?", (new,))
     for (jid, lg) in c.execute("SELECT id, log FROM dg_queue WHERE path=?", (new,)).fetchall():
         c.execute("UPDATE dg_queue SET log=? WHERE id=?", (json.dumps((json.loads(lg or "[]") + [f"renamed as AcoustID knows it: {artist} - {title}"])[-60:]), jid))
@@ -2014,6 +2052,78 @@ def quality_report(c, root=None):
             x["album_id"], x["video_id"] = ours[x["path"]]
     return {"scan": dict(QSCAN), "measured": len(rows), "compared": compared, "low": low,
             "unreadable": sum(1 for r in rows if not r[1] or r[1] < 0)}
+
+
+RATE = {}      # job id -> (first seen time, first pct, last time, last pct, total bytes): speed and time left on the row
+
+
+def note_rate(jid, pct, total):
+    """A download moved on: remember enough to show its speed and time left."""
+    t = time.time()
+    r = RATE.get(jid)
+    if not r or pct < r[3] or pct <= 0:
+        RATE[jid] = (t, pct, t, pct, total or 0)
+    else:
+        RATE[jid] = (r[0], r[1], t, pct, total or r[4])
+
+
+def rate_of(jid):
+    """-> (bytes per second, seconds left) or (None, None), over the last stretch of the download."""
+    r = RATE.get(jid)
+    if not r or not r[4] or r[2] - r[0] < 2 or r[3] <= r[1]:
+        return None, None
+    bps = (r[3] - r[1]) / 100 * r[4] / (r[2] - r[0])
+    if time.time() - r[2] > 30:
+        return 0, None                                        # stalled
+    left = (100 - r[3]) / 100 * r[4] / bps if bps > 0 else None
+    return bps, left
+
+
+LOSSY_EXT = ("mp3", "m4a", "aac", "ogg", "opus")
+
+
+def _khz(c, path):
+    r = c.execute("SELECT khz FROM dg_files WHERE path=?", (path,)).fetchone()
+    if r and r[0] and r[0] > 0:
+        return r[0]
+    try:
+        import verify
+        return verify.bandwidth(verify.decode(path, max(0.0, (file_seconds(path) or 0) * 0.4), 30, sr=44100))
+    except Exception:
+        return None
+
+
+def replace_verdict(c, old, old_score, got, ac, new_score):
+    """Replace: does the new copy beat the file you have? It must be more sure to be the track (a closer match to the
+    original, or AcoustID knows it by its name where it didn't before), or as sure and better quality.
+    -> None to take it, else why not."""
+    try:
+        old_score = float(old_score) if old_score not in (None, "") else None
+    except ValueError:
+        old_score = None
+    old_ac = (ac_get(c, old) or {}).get("verdict")
+    new_ac = (ac or {}).get("verdict")
+    if new_ac == "match" and old_ac != "match":
+        return None                                    # AcoustID now knows it by its name: surer
+    import verify
+    tier = lambda sc: None if sc is None else verify.verdict(sc)     # 1 matches the original, 0 unsure, -1 doesn't
+    nt, ot = tier(new_score), tier(old_score)
+    if nt is not None and (ot is None or nt > ot):
+        return None                                    # a clearer match with the original than yours: surer
+    if nt is not None and ot is not None and nt < ot:
+        return f"a looser match than your copy ({new_score:.3f} vs {old_score:.3f})"
+    # as sure: it has to be better quality
+    ne, oe = os.path.splitext(got)[1].lower().lstrip("."), os.path.splitext(old)[1].lower().lstrip(".")
+    if ne not in LOSSY_EXT and oe in LOSSY_EXT:
+        return None                                    # lossless for your lossy copy
+    if ne in LOSSY_EXT and oe not in LOSSY_EXT:
+        return "lossy, and your copy is lossless"
+    if ne in LOSSY_EXT:
+        was, now_ = _khz(c, old) or 0, _khz(c, got)
+        if not now_ or now_ < max(LOW_KHZ, was + 0.5):
+            return f"only reaches {now_ or '?'} kHz, no better than yours"
+        return None
+    return "no surer or better than your copy"
 
 
 def look_for_better(c, album_id, video_id, replace, jid=None, results=None, note=None, reject=None):
@@ -2949,6 +3059,90 @@ def unlock_check(connect, every=3600):
             c.close()
 
 
+# ------------------------------------------------------------------ People: everyone you've tried to get tracks from
+WANT_ST = ("queued", "waiting", "searching", "downloading", "verifying", "check", "choose", "notfound", "failed")
+BUSY_ST = ("queued", "waiting", "searching", "downloading", "verifying")
+
+
+def people_list(c):
+    """One row per person you've tried to download from, or who has a track you want locked: what of yours they
+    have (locked, or a download that failed), what you got from them, whether Digger is still trying any of it,
+    and whether you've asked. Ready to ask = nothing of theirs is still being tried, so one message covers it all."""
+    by = {}
+
+    def person(u):
+        return by.setdefault(u, {"user": u, "want": {}, "got": 0, "busy": 0, "asked": None})
+
+    rows = c.execute("""SELECT q.id, q.status, q.kind, q.user, q.file, q.locked, q.log, q.album_id, q.video_id, q.path,
+                               COALESCE(l.artist, a.artist) artist, COALESCE(l.title, y.title, a.title) title
+                        FROM dg_queue q LEFT JOIN albums a ON a.discogs_release_id=q.album_id
+                        LEFT JOIN dg_video_label l ON l.album_id=q.album_id AND l.video_id=q.video_id
+                        LEFT JOIN youtube_videos y ON y.id=q.video_id
+                        WHERE q.status NOT IN ('cancelled', 'split')""").fetchall()
+    for r in rows:
+        name = f"{clean(r['artist'] or '')} - {r['title'] or ''}".strip(" -")
+        tried, wrong = {}, set()
+        for line in json.loads(r["log"] or "[]"):
+            m = re.match(r"^(trying|rejected) (.+?): (.+)$", line)
+            if m:
+                (wrong.add if m.group(1) == "rejected" else lambda u: tried.setdefault(u, m.group(3)))(m.group(2))
+        locked = {}
+        for l in json.loads(r["locked"] or "[]") if r["locked"] else []:
+            locked.setdefault(l.get("user"), l)
+        if r["status"] == "done":
+            if r["user"]:
+                person(r["user"])["got"] += 1
+            if r["path"] and os.path.splitext(r["path"])[1].lower() not in LOSSLESS_EXT:     # you have an MP3 of it:
+                for u, l in locked.items():                                               # who has it lossless?
+                    if u and (l.get("ext") or "").lower() in ("wav", "flac", "aiff", "aif", "alac"):
+                        person(u)["want"][r["id"]] = {"id": r["id"], "name": name, "why": "better", "album_id": r["album_id"],
+                                                      "video_id": r["video_id"], "ext": l.get("ext"),
+                                                      "file": (l.get("path") or "").replace("\\", "/").split("/")[-1]}
+            continue
+        if r["status"] not in WANT_ST:
+            continue
+        for u, l in locked.items():
+            if u:
+                person(u)["want"][r["id"]] = {"id": r["id"], "name": name, "why": "locked", "album_id": r["album_id"], "video_id": r["video_id"],
+                                              "file": (l.get("path") or "").replace("\\", "/").split("/")[-1], "ext": l.get("ext")}
+        for u, f in tried.items():
+            if u in wrong:
+                continue                                   # they had a wrong file, not the track
+            p = person(u)
+            if r["status"] in BUSY_ST:
+                p["busy"] += 1
+            p["want"].setdefault(r["id"], {"id": r["id"], "name": name, "why": "failed", "album_id": r["album_id"], "video_id": r["video_id"],
+                                            "file": f.replace("\\", "/").split("/")[-1]})
+        if r["status"] in BUSY_ST:
+            for u in locked:
+                if u:
+                    person(u)["busy"] += 1
+    for g in cleared_locked(c):
+        for l in g["locked"]:
+            if l.get("user"):
+                person(l["user"])["want"].setdefault(f"{g['album_id']}|{g['video_id']}", {
+                    "id": f"{g['album_id']}|{g['video_id']}", "name": g.get("name") or "", "why": "locked",
+                    "album_id": g["album_id"], "video_id": g["video_id"],
+                    "file": (l.get("path") or "").replace("\\", "/").split("/")[-1], "ext": l.get("ext")})
+    try:
+        c.execute(ASKED_SCHEMA)
+        for u, at in c.execute("SELECT user, MAX(at) FROM dg_asked GROUP BY user"):
+            if u in by:
+                by[u]["asked"] = at
+    except sqlite3.OperationalError:
+        pass
+    out = []
+    for p in by.values():
+        if not p["want"] and not p["got"]:
+            continue
+        w = list(p["want"].values())
+        out.append({"user": p["user"], "want": w[:60], "want_n": len(w), "locked_n": sum(1 for x in w if x["why"] == "locked"),
+                    "better_n": sum(1 for x in w if x["why"] == "better"),
+                    "got": p["got"], "busy": p["busy"], "asked": p["asked"], "ready": bool(w) and not p["busy"]})
+    out.sort(key=lambda p: (-p["want_n"], p["user"].lower()))
+    return out
+
+
 # ------------------------------------------------------------------ Library check: files gone from the drive
 def library_gone(c):
     """Downloads Digger has on its list whose file isn't on the drive any more (moved or deleted in Finder)."""
@@ -3028,6 +3222,144 @@ def library_night(connect, every=900):
             c.close()
 
 
+def quality_bad(c, path):
+    """The findings that would put a finished download under "Could be better" (low quality, names disagree)."""
+    k = c.execute("SELECT khz FROM dg_files WHERE path=?", (path,)).fetchone()
+    khz = k[0] if k and k[0] and k[0] > 0 else None
+    qi = c.execute("SELECT khz, wall, info, ref FROM dg_quality WHERE path=?", (path,)).fetchone() \
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name='dg_quality'").fetchone() else None
+    fs = quality_findings(path, qi[0], qi[1], json.loads(qi[2] or "null"), json.loads(qi[3] or "null")) if qi \
+        else quality_findings(path, khz, None, None, None)
+    acf = ac_finding(ac_get(c, path))
+    if acf:
+        fs.append(acf)
+    return [f["t"] for f in fs if f.get("bad")]
+
+
+LANE_LOCK = threading.Lock()
+
+
+def _move_into(c, src, dst, moved):
+    """Move a file or folder to dst, merging into a folder already there; names that clash get " (2)"."""
+    if os.path.isdir(src) and not os.path.islink(src):
+        if not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.move(src, dst)
+            repath(c, src, dst, folder=True)
+            moved[0] += 1
+            return
+        for n in os.listdir(src):
+            _move_into(c, os.path.join(src, n), os.path.join(dst, n), moved)
+        try:
+            leftovers = os.listdir(src)
+            if all(n.startswith(".") for n in leftovers):
+                for n in leftovers:
+                    os.remove(os.path.join(src, n))
+                os.rmdir(src)
+        except OSError:
+            pass
+        return
+    if os.path.basename(src) == ".DS_Store":
+        return
+    new = unique(dst) if os.path.exists(dst) else dst
+    os.makedirs(os.path.dirname(new), exist_ok=True)
+    shutil.move(src, new)
+    repath(c, src, new)
+    moved[0] += 1
+
+
+def _lane_of(c, path, root):
+    """(lane folder the file is in, its path inside that lane), or (None, None) outside the lanes."""
+    rel = os.path.relpath(path, root).split(os.sep)
+    if len(rel) < 2 or rel[0] not in LANES:
+        return None, None
+    return rel[0], os.path.join(*rel[1:])
+
+
+def sort_lanes(c):
+    """Keep the download folder split like the Downloads lanes. First time: everything that was loose in it
+    (Artist/Release folders) goes into Done, and _To check / Needs you become Check. Then each finished download sits in
+    Done, Could be better (a quality or name finding) or Kept ("Not it, keep it"). Every path Digger knows follows."""
+    if not LANE_LOCK.acquire(blocking=False):
+        return {"ok": False, "busy": True}
+    try:
+        s = settings(c)
+        root = os.path.normpath(root_dir(s))
+        if not os.path.isdir(root):
+            return {"ok": False, "error": "no download folder"}
+        moved = [0]
+        reserved = {".slskd", ".staging", HOLD_DIR, *OLD_HOLDS, "_Kept", *LANES}
+        for n in sorted(os.listdir(root)):
+            src = os.path.join(root, n)
+            if n.startswith(".") or n in reserved or not os.path.isdir(src):
+                continue
+            _move_into(c, src, os.path.join(root, LANE_DONE, n), moved)
+        for old in OLD_HOLDS:
+            if os.path.isdir(os.path.join(root, old)):
+                _move_into(c, os.path.join(root, old), os.path.join(root, HOLD_DIR), moved)
+        # anything still pointing at the old loose layout that now lives in Done (another spelling of the folder)
+        for t in PATH_TABLES:
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone():
+                continue
+            for (p,) in c.execute(f"SELECT DISTINCT path FROM {t} WHERE path LIKE ?", (root + os.sep + "%",)).fetchall():
+                top = os.path.relpath(p, root).split(os.sep)[0]
+                if top in reserved or os.path.exists(p):
+                    continue
+                cand = os.path.join(root, LANE_DONE, os.path.relpath(p, root))
+                if os.path.exists(cand):
+                    repath(c, p, cand)
+                    moved[0] += 1
+        c.commit()
+        rows = c.execute("SELECT DISTINCT path, album_id FROM dg_queue WHERE status='done' AND path IS NOT NULL AND path != ''").fetchall()
+        for path, album_id in rows:
+            if not path.startswith(root + os.sep) or not os.path.isfile(path):
+                continue
+            lane, inside = _lane_of(c, path, root)
+            if not lane:
+                continue
+            want = LANE_KEPT if str(album_id).startswith("kept:") else LANE_BETTER if quality_bad(c, path) else LANE_DONE
+            if want == lane:
+                continue
+            src_dir = os.path.dirname(path)
+            _move_into(c, path, os.path.join(root, want, inside), moved)
+            # the release's cover art and the like go with its last track
+            try:
+                rest = os.listdir(src_dir)
+                if rest and not any(n.lower().endswith(AUDIO_EXT) or os.path.isdir(os.path.join(src_dir, n)) for n in rest):
+                    for n in rest:
+                        if not n.startswith("."):
+                            _move_into(c, os.path.join(src_dir, n), os.path.join(root, want, os.path.dirname(inside), n), moved)
+                    if not [n for n in os.listdir(src_dir) if not n.startswith(".")]:
+                        prune_empty(c, os.path.join(src_dir, "x"))
+            except OSError:
+                pass
+        c.commit()
+        if moved[0]:
+            try:
+                import rekordbox
+                rekordbox.mark_dirty()
+            except Exception:
+                pass
+            print(f"Lanes: moved {moved[0]} files/folders into Done, Could be better, Kept and Check")
+        return {"ok": True, "moved": moved[0]}
+    finally:
+        LANE_LOCK.release()
+
+
+def lane_loop(connect, every=600):
+    """At start, then every 10 minutes: keep the download folder sorted into its lanes."""
+    time.sleep(20)
+    while True:
+        c = connect()
+        try:
+            sort_lanes(c)
+        except Exception as e:
+            print("Lanes:", e)
+        finally:
+            c.close()
+        time.sleep(every)
+
+
 def wait_check(connect, every=600):
     """Every 10 minutes: anyone Digger is waiting for back online? Then ask them for the file straight away."""
     while True:
@@ -3077,7 +3409,7 @@ def dest_for(info, s, ext, root, position=None, title=None, artist=None):
     if info["various"]:
         folder_artist = "Various Artists" if s["compilations"] == "various" else main_artist(artist or info["artist"])
     rel = safe(info["release"]) + (f" ({info['year']})" if info.get("year") else "")
-    return os.path.join(root, safe(folder_artist), rel, f"{file_stem(info, s, position, title, artist)}.{ext}")
+    return os.path.join(root, LANE_DONE, safe(folder_artist), rel, f"{file_stem(info, s, position, title, artist)}.{ext}")
 
 
 def unique(path):
@@ -3513,6 +3845,7 @@ class Worker:
         threading.Thread(target=wait_check, args=(connect,), daemon=True).start()
         threading.Thread(target=unlock_check, args=(connect,), daemon=True).start()
         threading.Thread(target=library_night, args=(connect,), daemon=True).start()
+        threading.Thread(target=lane_loop, args=(connect,), daemon=True).start()
         c = connect()
         r = c.execute("SELECT value FROM dg_settings WHERE key='dl_paused'").fetchone()
         self.paused = bool(json.loads(r[0])) if r else self.paused       # you paused downloads: still paused
@@ -3670,10 +4003,25 @@ class Worker:
 
         def setj(**kw):
             kw["updated"] = now()
+            if kw.get("status") in ("notfound", "failed"):
+                # Find better / Replace that came up empty: you keep the file you had, back in Done
+                o = c.execute("SELECT origin FROM dg_queue WHERE id=?", (jid,)).fetchone()
+                old = next((y[9:] for y in reversed(log) if y.startswith("replace: ")), None) if o and o[0] == "better" else None
+                if old and os.path.isfile(old):
+                    log.append("no surer or better copy found - your file stays")
+                    kw.update(status="check" if is_held(old) else "done", path=old, not_before=0,
+                              error="Nothing surer found - this is still the best copy, check it" if is_held(old) else None)
+                    sc = next((y[14:] for y in reversed(log) if y.startswith("replace_mode: ")), "")
+                    try:
+                        kw["verify_score"] = float(sc) if sc else None
+                    except ValueError:
+                        pass
             if "log" not in kw:
                 kw["log"] = json.dumps(log[-60:])
             c.execute(f"UPDATE dg_queue SET {', '.join(k + '=?' for k in kw)} WHERE id=?", (*kw.values(), jid))
             c.commit()
+            if kw.get("status") and kw["status"] != "downloading":
+                RATE.pop(jid, None)
             if kw.get("status") in ("done", "cancelled", "failed", "check"):
                 JOB_RESULTS.pop(jid, None)                # only needed while it's still being looked for
         try:
@@ -3874,7 +4222,8 @@ class Worker:
         try:
             shutil.rmtree(staging, ignore_errors=True)
             got = download_file(s, cand, staging, jid,
-                                lambda p: c.execute("UPDATE dg_queue SET progress=? WHERE id=?", (p, jid)) and c.commit())
+                                lambda p: (note_rate(jid, p, int(cand.get("size") or 0)),
+                                           c.execute("UPDATE dg_queue SET progress=? WHERE id=?", (p, jid)), c.commit()))
         except Exception as e:
             x.last_err = str(e)
             log.append(x.last_err)
@@ -3925,7 +4274,7 @@ class Worker:
         if bad:
             return reject(bad, bad)
         # check it against YouTube first, while it still has its original name
-        status, verdict = "done", None
+        status, verdict, new_score = "done", None, None
         check_id, gone = info["video_id"], info["dead"] or str(info["video_id"]).startswith(("pos:", "webv:"))
         if gone:                                    # the record's video is gone: use the other upload, if found
             try:
@@ -3949,6 +4298,7 @@ class Worker:
                              ON CONFLICT(video_id) DO UPDATE SET duration=excluded.duration""",
                           (info["video_id"], v["yt_duration"]))
                 setj(verify_score=v["score"])
+                new_score = v["score"]
                 ma = norm(main_artist(info["artist"]))
                 if v["score"] < 0.003 and ma and ma not in norm(cand["path"].replace("\\", "/")):
                     # sounds nothing like it and the artist isn't in the name: a different song that only
@@ -3991,6 +4341,14 @@ class Worker:
                 shutil.rmtree(staging, ignore_errors=True)
             setj(stage=None)
             return "release"
+        if status == "check" and j["origin"] == "better":
+            # Replace: an unsure copy only bothers you if it's still surer than the file you have
+            old_ = next((y[9:] for y in reversed(log) if y.startswith("replace: ")), None)
+            mode_ = next((y[14:] for y in reversed(log) if y.startswith("replace_mode: ")), None)
+            if old_ and mode_ is not None and os.path.isfile(old_):
+                why = replace_verdict(c, old_, mode_, got, ac, new_score)
+                if why:
+                    return reject(why + " - next file", "Nothing surer or better found yet (your file stays)")
         if status == "check":
             # not sure it's the right track: park it untouched (original name, no tags, no conversion)
             # until you confirm it in the Downloads panel
@@ -4009,7 +4367,12 @@ class Worker:
                  "Loose match that couldn't be checked against YouTube - check it")
             return "check"
         old = next((y[9:] for y in reversed(log) if y.startswith("replace: ")), None) if j["origin"] == "better" else None
-        if old and os.path.splitext(got)[1].lower().lstrip(".") in ("mp3", "m4a", "aac", "ogg", "opus"):
+        mode = next((y[14:] for y in reversed(log) if y.startswith("replace_mode: ")), None) if old else None
+        if old and mode is not None and os.path.isfile(old):
+            why = replace_verdict(c, old, mode, got, ac, new_score)
+            if why:
+                return reject(why + " - next file", "Nothing surer or better found yet (your file stays)")
+        elif old and os.path.splitext(got)[1].lower().lstrip(".") in ("mp3", "m4a", "aac", "ogg", "opus"):
             # replacing a dull copy: a lossy one only counts if it really reaches higher
             import verify
             ok_ = c.execute("SELECT khz FROM dg_files WHERE path=?", (old,)).fetchone()
@@ -4102,8 +4465,9 @@ class Worker:
             h = slskd_backend.Handle()
             self.procs[jid] = h
             try:
+                tot = sum(int(f.get("size") or 0) for f in files)
                 out = slskd_backend.download_folder(user, files, staging, h, max_bytes=max_bytes,
-                                                    on_progress=lambda p: setj(progress=p))
+                                                    on_progress=lambda p: (note_rate(jid, p, tot), setj(progress=p)))
             except Exception as e:
                 log.append(str(e))
                 out = []
@@ -4337,8 +4701,9 @@ class Worker:
             h = slskd_backend.Handle()
             self.procs[j["id"]] = h
             try:
+                tot = sum(int(f.get("size") or 0) for f in listing)
                 got = slskd_backend.download_folder(user, listing, staging, h, max_bytes=max_bytes,
-                                                    on_progress=lambda p: setj(progress=p))
+                                                    on_progress=lambda p: (note_rate(j["id"], p, tot), setj(progress=p)))
             finally:
                 self.procs.pop(j["id"], None)
             if got:

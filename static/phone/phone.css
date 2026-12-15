@@ -346,3 +346,7 @@ button.wide { width: 100%; margin-top: 10px; }
 .pickbar span { flex: none; padding: 0 6px; font-weight: 700; }
 .pickbar button { flex: none; background: var(--s2); border-radius: 8px; padding: 9px 10px; font-size: 13.5px; min-height: 40px; }
 .pickbar button.danger { color: #ff9a8c; }
+
+/* Messages: Chats | People */
+.mseg { grid-template-columns: 1fr 1fr; margin: 8px 0 0; }
+.tag.good { background: rgba(80,200,120,.15); color: #6fd08c; }

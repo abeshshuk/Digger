@@ -1001,7 +1001,7 @@ $("#dl-body").onclick = async e => {
 };
 function jobRow(x) {
   const q = (x.quality || []);
-  const status = { queued: "Waiting its turn", waiting: x.not_before ? "Next try " + new Date(x.not_before * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "Waiting", searching: "Searching", downloading: `Downloading ${Math.round(x.progress || 0)}%`, verifying: "Checking", check: "To check", choose: "Pick a copy", notfound: "Not found", failed: "Failed", done: "Done" }[x.status] || x.status;
+  const status = { queued: "Waiting its turn", waiting: x.not_before ? "Next try " + new Date(x.not_before * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "Waiting", searching: "Searching", downloading: `Downloading ${Math.round(x.progress || 0)}%${x.bps != null ? " · " + rateText(x) : ""}`, verifying: "Checking", check: "To check", choose: "Pick a copy", notfound: "Not found", failed: "Failed", done: "Done" }[x.status] || x.status;
   const tone = ["notfound", "failed"].includes(x.status) || q.length ? "bad" : x.status === "check" ? "warn" : "";
   return `<li><div class="row" data-job="${x.id}"><img class="cov" loading="lazy" src="${esc(x.cover || "")}" alt="" onerror="this.style.visibility='hidden'">
     <span class="txt"><span class="t">${esc(x.title || x.release)}</span><span class="s">${esc(x.artist)}</span>
@@ -1025,19 +1025,24 @@ function openGroup(key) {
   } };
   UI.pages.push(p); showPage();
 }
+function rateText(x) {          // "1.2 MB/s · 40 s left"
+  if (!x.bps) return "stalled";
+  const sp = x.bps >= 1048576 ? (x.bps / 1048576).toFixed(1) + " MB/s" : Math.max(1, Math.round(x.bps / 1024)) + " KB/s";
+  const e = x.eta, left = e == null ? "" : e < 60 ? `${Math.max(1, Math.round(e))} s left` : e < 3600 ? `${Math.round(e / 60)} min left` : `${(e / 3600).toFixed(1)} h left`;
+  return sp + (left ? " · " + left : "");
+}
 function jobMenu(id) {
   const x = ((DL.j && DL.j.items) || []).find(i => i.id === id); if (!x) return;
   const acts = [];
   const add = (a, t, s, cls = "") => acts.push(`<li><button data-act="${a}" class="${cls}"><span>${t}${s ? `<small>${s}</small>` : ""}</span></button></li>`);
   if (x.path && ["done", "check"].includes(x.status)) add("playfile", "Play the file", "Hear what was downloaded");
-  if (x.status === "check") { add("right", "It's right", "Keep it and file it"); add("reject", "It's wrong", "Delete it, never take it again, look for another", "danger"); }
-  if (x.status === "done" && (x.quality || []).length) { add("better", "Find a better copy", "This one stays until a better one arrives"); add("right", "It's fine as it is"); }
+  if (x.status === "check") { add("right", "It's right", "Keep it and file it"); add(x.kind === "track" ? "replace" : "reject", x.kind === "track" ? "Replace" : "It's wrong", x.kind === "track" ? "Look for a surer copy; this one waits until one arrives" : "Delete it, never take it again, look for another", "danger"); }
+  if (x.status === "done" && (x.quality || []).length) add("right", "Yes, it's right", "Take it off the list as it is");
+  if (x.status === "done" && x.path && x.kind === "track") add("replace", "Replace", "Look for a surer or better copy; yours stays until one arrives");
   if (["notfound", "failed", "waiting", "cancelled"].includes(x.status)) add("retry", "Search again now");
   if (["notfound", "failed", "check"].includes(x.status) && x.kind === "track") add("by_sound", "Find it inside its release, by sound");
   if (["notfound", "failed", "cancelled", "check", "waiting", "choose"].includes(x.status) || (x.status === "done" && (x.quality || []).length)) add("buy", "Where to buy it");
-  if (x.user) add("msg", `Message ${esc(x.user)}`, "The person it came from");
   if (["queued", "waiting", "searching", "downloading", "verifying", "notfound", "failed"].includes(x.status)) add("cancel", "Stop trying", "", "danger");
-  if (!["queued", "searching", "downloading", "verifying"].includes(x.status)) add("clear", "Off the list", "Your file stays where it is");
   add("delete", "Delete", x.path ? "The file goes to the Trash, and it comes off the list" : "Stops it and takes it off the list", "danger");
   const info = `${x.path ? `<h3>The file</h3><p class="hint">${esc((x.path || "").split("/").pop())}${x.user ? " · from " + esc(x.user) : ""}${x.khz ? " · reaches " + x.khz + " kHz" : ""}</p>` : ""}
     ${x.user || (x.locked || []).length ? `<h3>Who has it</h3><p class="hint">${[x.user ? esc(x.user) + " (it came from them)" : "", ...[...new Set((x.locked || []).map(l => l.user))].slice(0, 5).map(u => esc(u) + " (friends only)")].filter(Boolean).join(" · ")}</p>` : ""}
@@ -1052,7 +1057,7 @@ function jobMenu(id) {
     if (act === "playfile") { const rel = { id: x.album_id, title: x.release, artist: x.artist, cover: x.cover }; PL.q = [{ rel, v: { id: x.video_id, title: x.title, file: {} } }]; PL.i = 0; startAudio(`/media/q/${x.id}`, "file"); paintPlayer(); paintQueue(); return; }
     if (act === "msg") return openThread(x.user);
     if (act === "buy") return buyPages(x);
-    try { const r = await api(`/api/queue/${x.id}/${act}`, {}); if (r && r.error) throw new Error(r.error); if (r && r.undo) { undoBar(r.undo, { right: "Confirmed", reject: "Turned down", delete: "Deleted", clear: "Took off the list" }[act] || "Done"); loadDL(true); return; } toast({ clear: "Off the list", right: "Kept", reject: "Deleted - looking for another", retry: "Searching again", by_sound: "Fetching the release to find it by sound", better: "Looking for a better copy", cancel: "Stopped", delete: "Deleted" }[act] || "Done", 1800); }
+    try { const r = await api(`/api/queue/${x.id}/${act}`, {}); if (r && r.error) throw new Error(r.error); if (r && r.undo) { undoBar(r.undo, { right: "Confirmed", reject: "Turned down", replace: "Looking for another copy", delete: "Deleted", clear: "Took off the list" }[act] || "Done"); loadDL(true); return; } toast({ clear: "Off the list", right: "Kept", reject: "Deleted - looking for another", retry: "Searching again", by_sound: "Fetching the release to find it by sound", better: "Looking for a better copy", cancel: "Stopped", delete: "Deleted" }[act] || "Done", 1800); }
     catch (err) { toast(err.message, 4000); }
     loadDL(true);
   });
@@ -1119,12 +1124,62 @@ function renderQuality(body) {
 setInterval(() => { if (!document.hidden) loadDL(false); }, 8000);
 
 // ================================================================ Messages
-const MSG = { convs: [] };
+const MSG = { convs: [], view: localStorage.getItem("msgView") || "convs", people: [] };
+function paintSeg() { document.querySelectorAll("#msg-seg [data-mview]").forEach(b => b.classList.toggle("on", b.dataset.mview === MSG.view)); }
+$("#msg-seg").onclick = e => { const b = e.target.closest("[data-mview]"); if (!b) return; MSG.view = b.dataset.mview; localStorage.setItem("msgView", MSG.view); paintSeg(); loadMsgs(); };
+// People: everyone who has tracks you want (locked, failed, or lossless for your MP3), most first
+async function loadPeople() {
+  let j; try { j = await api("/api/people"); } catch (e) { $("#msg-list").innerHTML = `<li class="empty">${esc(e.message)}</li>`; return; }
+  MSG.people = (j.people || []).filter(p => p.banned !== "banned" && p.want_n).sort((a, b) => b.want_n - a.want_n);
+  const ready = MSG.people.filter(p => p.ready && !p.asked).length;
+  $("#msg-status").textContent = `${MSG.people.length} people · ${ready} ready to ask`;
+  if (UI.pages.length) return;
+  $("#msg-list").innerHTML = MSG.people.map(p => `<li><div class="row" data-person="${esc(p.user)}">
+      <span class="txt"><span class="t">${esc(p.user)}${p.replied ? '<span class="tag acc">replied</span>' : p.asked ? '<span class="tag">asked</span>' : p.ready ? '<span class="tag good">ready to ask</span>' : `<span class="tag">still trying ${p.busy}</span>`}</span>
+      <span class="s">${p.want_n} track${p.want_n === 1 ? "" : "s"} you want${p.locked_n ? ` (${p.locked_n} locked)` : ""}: ${p.want.slice(0, 2).map(w => esc(w.name)).join(" · ")}${p.want_n > 2 ? " …" : ""}</span></span>
+      <span class="meta">${icon("chev")}</span></div></li>`).join("") || `<li class="empty">Nobody has anything you're still after.</li>`;
+}
+function openPerson(user) {
+  const p = MSG.people.find(x => x.user === user); if (!p) return;
+  const why = { locked: "Friends only", failed: "Download failed", better: "Lossless for your MP3" };
+  openPage(user, body => {
+    body.innerHTML = `<div class="wacts"><button class="primary" id="pp-ask">${icon("send")}Ask for all</button><button id="pp-added">They added me</button><button id="pp-chat">Chat</button></div>
+      <p class="info">${p.want_n} track${p.want_n === 1 ? "" : "s"} of yours they have${p.got ? ` · ${p.got} got from them` : ""}</p>
+      <ul class="list">${p.want.map((w, k) => `<li><div class="row" data-pplay="${k}"><span class="txt"><span class="t">${esc(w.name)}</span>
+        <span class="s">${why[w.why] || ""}${w.ext ? " · " + esc(String(w.ext).toUpperCase()) : ""}</span></span><span class="meta">${icon("play")}</span></div></li>`).join("")}</ul>
+      ${p.want_n > p.want.length ? `<p class="hint">…and ${p.want_n - p.want.length} more</p>` : ""}`;
+    body.onclick = async e => {
+      const pl = e.target.closest("[data-pplay]");
+      if (pl) { const w = p.want[+pl.dataset.pplay]; return playList([{ aid: w.album_id, vid: w.video_id, title: w.name }], 0); }
+      if (e.target.closest("#pp-chat")) return openThread(user);
+      if (e.target.closest("#pp-added")) {
+        const r = await api("/api/unlocked_by", { user }).catch(err => ({ error: err.message }));
+        return toast(r.error || `Getting ${r.queued || 0} of their copies`, 2500);
+      }
+      if (e.target.closest("#pp-ask")) {
+        const o = { user, jobs: p.want.map(w => ({ id: w.id, name: w.name, file: w.file, better: w.why === "better", ext: (w.ext || "").toUpperCase() })) };
+        let text = lockDraft(o);
+        if (p.locked_n !== p.want_n) text = text.replace("but they're locked:", "but couldn't get them:");
+        sheet(`<h2>Ask ${esc(user)}</h2><h3>Message</h3><div class="field"><textarea id="pp-text" rows="8" style="flex:1;background:var(--s2);border:0;border-radius:10px;padding:11px 12px;font-size:15px;outline:none;color:var(--t1)">${esc(text)}</textarea></div>
+          <div class="sheet-foot"><button class="primary" id="pp-send">${icon("send")}Send</button></div>`, () => {
+          $("#pp-send").onclick = async () => {
+            $("#pp-send").disabled = true;
+            const r = await api("/api/message", { user, text: $("#pp-text").value, ask: o.jobs.map(j => j.id).filter(id => typeof id === "number") }).catch(err => ({ error: err.message }));
+            if (r.error) { $("#pp-send").disabled = false; return toast(r.error, 4000); }
+            closeSheet(); toast(`Sent to ${user}`, 1500); loadMsgs();
+          };
+        });
+      }
+    };
+  });
+}
 async function loadMsgs() {
+  paintSeg();
+  if (MSG.view === "people" && UI.tab === "msg") { loadPeople(); }
   try { const j = await api("/api/messages"); MSG.convs = j.convs || []; } catch (e) { $("#msg-list").innerHTML = `<li class="empty">${esc(e.message)}</li>`; return; }
   const unread = MSG.convs.reduce((a, v) => a + (v.unread || 0), 0);
   $("#b-msg").hidden = !unread; $("#b-msg").textContent = unread;
-  if (UI.tab !== "msg") return;
+  if (UI.tab !== "msg" || MSG.view === "people") return;
   $("#msg-status").textContent = MSG.convs.length ? `${MSG.convs.length} conversation${MSG.convs.length === 1 ? "" : "s"}${unread ? ` · ${unread} unread` : ""}` : "";
   if (UI.pages.length) return;
   $("#msg-list").innerHTML = MSG.convs.map(v => `<li><div class="row" data-user="${esc(v.user)}">
@@ -1132,7 +1187,7 @@ async function loadMsgs() {
       <span class="s">${v.last_in ? "" : "You: "}${esc(v.last || "")}</span></span>
       <span class="meta">${v.last_at ? ago(v.last_at) : ""}</span></div></li>`).join("") || `<li class="empty">No Soulseek messages yet.</li>`;
 }
-$("#msg-list").onclick = e => { const r = e.target.closest("[data-user]"); if (r) openThread(r.dataset.user); };
+$("#msg-list").onclick = e => { const r = e.target.closest("[data-user]"); if (r) return openThread(r.dataset.user); const q = e.target.closest("[data-person]"); if (q) openPerson(q.dataset.person); };
 function openThread(user) {
   openPage(user, async body => {
     body.innerHTML = '<p class="empty">Loading…</p>';
@@ -1191,7 +1246,7 @@ loadDL(true); loadMsgs();
 })();
 
 // ---- the four lanes, as on the Mac
-const LANES = [["working", "Working"], ["needs", "Needs you"], ["notfound", "Not found"], ["done", "Done"]];
+const LANES = [["working", "Active"], ["done", "Done"], ["needs", "Check"], ["notfound", "Not found"]];
 DL.lane = localStorage.getItem("dlLane") || "needs"; DL.limit = 60;
 const needsYou = x => x.status === "check" || x.status === "choose" || (x.status === "done" && (x.quality || []).length > 0);
 function laneItems(k) {
@@ -1219,7 +1274,7 @@ function nfReason(x) {
 function laneRow(x, k) {
   const working = ["downloading", "searching", "verifying", "queued", "waiting"].includes(x.status);
   const bar = working ? `<span class="pbar2${x.status === "downloading" ? "" : " ind"}"><i style="width:${x.status === "downloading" ? Math.round(x.progress || 0) : 30}%"></i></span>` : "";
-  const state = { queued: "Waiting its turn", waiting: "Waiting", searching: "Searching", downloading: `Downloading ${Math.round(x.progress || 0)}%`, verifying: "Checking it", check: "To check", choose: "Pick a copy" }[x.status] || "";
+  const state = { queued: "Waiting its turn", waiting: "Waiting", searching: "Searching", downloading: `Downloading ${Math.round(x.progress || 0)}%${x.bps != null ? " · " + rateText(x) : ""}`, verifying: "Checking it", check: "To check", choose: "Pick a copy" }[x.status] || "";
   let extra = "";
   if (x.missing) extra = `<span class="why">File's gone</span><button class="again" data-next="retry" data-id="${x.id}">Search again</button>`;
   else if (x.status === "check" && x.path) extra = `<span class="yn"><button class="yes" data-yn="right" data-id="${x.id}">✓ Yes</button><button class="no" data-yn="reject" data-id="${x.id}">✗ No</button></span>`;
@@ -1305,7 +1360,7 @@ function laneTags() {
 }
 function pickBar() {
   const k = DL.picked.size;
-  return `<div class="pickbar"><span>${k} ticked</span><button data-pbulk="all">All</button><button data-pbulk="retry">Search again</button><button data-pbulk="better">Find better</button><button data-pbulk="clear">Off list</button><button data-pbulk="delete" class="danger">Delete</button></div>`;
+  return `<div class="pickbar"><span>${k} ticked</span><button data-pbulk="all">All</button><button data-pbulk="retry">Search again</button><button data-pbulk="better">Find better</button><button data-pbulk="delete" class="danger">Delete</button></div>`;
 }
 async function pickBulk(act, b) {
   if (act === "all") { laneItems(DL.lane).filter(x => !DL.tagf || jobTags(x).includes(DL.tagf)).forEach(x => DL.picked.add(x.id)); return paintDL(); }

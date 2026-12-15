@@ -90,6 +90,9 @@ class Runner:
         self.logf = open(logp, "a", buffering=1)
         self.logf.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} starting slskd\n")
         env = dict(os.environ, **{k: str(v) for k, v in (conf.get("env") or {}).items()})
+        # .NET's server garbage collector keeps a lot of memory per core; slskd ran out of it after hours of searches
+        env.setdefault("DOTNET_gcServer", "0")
+        env.setdefault("DOTNET_GCConserveMemory", "7")
         self.proc = subprocess.Popen([conf["exe"]], cwd=os.path.dirname(conf["exe"]), env=env, stdout=self.logf,
                                      stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         if conf.get("awake", True) and os.path.exists("/usr/bin/caffeinate"):
@@ -153,7 +156,17 @@ def main():
     log("service up")
     was_open = None
     bad_since, checked = None, 0
+    me = os.path.abspath(__file__)
+    born = os.path.getmtime(me)
     while not stopping:
+        try:
+            if os.path.getmtime(me) != born:              # Digger was updated: launchd starts the new copy of this file
+                log("service updated: restarting it")
+                if r.running():
+                    r.stop("the service was updated")
+                return
+        except OSError:
+            pass
         conf = read_conf()
         is_open = app_open() if (conf or {}).get("step_aside", True) else False
         if is_open != was_open:

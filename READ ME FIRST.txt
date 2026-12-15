@@ -64,6 +64,10 @@ GOOD TO KNOW
   Downloads > Quality checks for fake lossless files and offers Find better.
 - Files are named "Artist - Title (Mix)" in Artist / Release (Year) folders, tagged with
   artwork, and listed in a Rekordbox library file with cue points (manual: Rekordbox).
+- Your download folder is sorted like the Downloads page: Done, Could be better (low quality,
+  Digger keeps looking), Check (not sure it's the right track) and Kept.
+- Locked tracks: Soulseek > People lists everyone who has tracks you want. Ask for all sends
+  one message for the lot. Digger never sends anything by itself.
 - Bandcamp tracks play from YouTube (Bandcamp blocks other players).
 - If you open the Soulseek desktop app, Digger steps aside and carries on when you close it.
 

@@ -27,7 +27,7 @@ CONF = os.path.join(sb.APP_DIR, "service.json")
 STATUS = os.path.join(sb.APP_DIR, "status.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAC = sys.platform == "darwin"
-SKIP = (".slskd", ".staging", "_To check")               # never shared: Digger's working folders
+SKIP = (".slskd", ".staging", "_To check", "Needs you", "Check")             # never shared: Digger's working folders
 
 _lock = threading.Lock()
 _last = {"shares": None, "seen": None, "seen_at": 0}

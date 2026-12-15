@@ -20,8 +20,8 @@
   <button class="rnav on" data-go="dig"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg><span>Dig</span></button>
   <button class="rnav" data-go="web"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="12" cy="11" r="2"/><path d="M7 7l3.5 3M17 7l-3.5 3M12 13v4"/></svg><span>DJ web</span></button>
   <button class="rnav" data-go="dl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg><span>Downloads</span><b id="rail-dl" class="rn"></b></button>
-  <button class="rnav" data-go="lib" title="Library check: file quality, names, files gone from the drive"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>Library check</span><b id="rail-lib" class="rn"></b></button>
-  <button class="rnav" data-go="sl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg><span>Soulseek</span><b id="rail-msg" class="rb"></b></button>
+  <button class="rnav" data-go="lib" hidden style="display:none" title="Library check: file quality, names, files gone from the drive"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>Library check</span><b id="rail-lib" class="rn"></b></button>
+  <button class="rnav" data-go="sl"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16v10H8l-4 4z"/></svg><span>Soulseek</span><b id="rail-msg" class="rb"></b><small id="rail-ready" class="rready" hidden></small></button>
   <button class="rnav" data-go="set"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>Settings</span></button>
   <button class="rupd" id="rail-update" hidden title="A new version of Digger is out: click to see what's new and update"><span class="dot"></span><b>Update available</b><span id="rail-update-v"></span></button>
   <button class="rstat" id="rail-share" title="Sharing on Soulseek: click for its settings">
@@ -37,7 +37,7 @@
     <button data-mode="live" title="Search Discogs directly">Discogs</button>
     <button data-mode="bc" title="Browse Bandcamp by tags (styles), format and sort">Bandcamp</button>
   </div>
-  <div id="qwrap"><input id="q" type="search" placeholder="Search artist, title, label, cat no   ( / )" autocomplete="off">
+  <div id="qwrap"><input id="q" type="search" placeholder="Search artist, title, track, label, cat no   ( / )" autocomplete="off">
     <button id="btn-hist" class="ghost" title="Search history (H)" aria-label="Search history"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
     <button id="btn-import" class="ghost" title="Add from a link: a Discogs seller, list, collection or label, a YouTube playlist or channel, or a Spotify playlist or album (I)" aria-label="Add from a link"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4l-1.1 1.1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.1-1.1"/></svg></button>
     <div id="hist" class="hidden"><div class="hh"><b>Searches</b><div class="spacer"></div><button class="tiny" id="hist-save" title="Save the search you're on now">★ Save this search</button><button class="tiny ghost" id="hist-clear">Clear recent</button></div><div id="hist-list"></div></div></div>
@@ -252,17 +252,13 @@
         <span id="dl-more-menu" class="dlmenu" role="menu" hidden>
           <button id="dl-retry" role="menuitem" title="Try every failed and not-found download again now">↻ Retry all failed and not found</button>
           <button id="dl-sound" role="menuitem" hidden title="For every track that wasn't found: fetch its release (singles and EPs) and find the track in it by how it sounds">Find not found by sound</button>
+          <button id="dl-libcheck" role="menuitem" title="Quality and names of every file in your download folder, files gone from the drive, the nightly check">Library check…</button>
           <button id="dl-sound-check" role="menuitem" hidden title="For every file waiting to be checked: fetch its release and find the track in it by how it sounds">Find to-check by sound</button>
         </span></span>
     </div>
   </div>
   <div id="dl-tabs" class="dl-tabs" role="tablist" aria-label="Show"></div>
   <div id="dl-bar" class="dl-bar"></div>
-  <div id="dlnow" class="hidden">
-    <div class="dn-t"><span id="dn-state"></span> <b id="dn-title"></b></div>
-    <div class="dn-bar"><i id="dn-fill"></i></div>
-    <div class="dn-s" id="dn-sub"></div>
-  </div>
   <div id="dl-notes"></div>
   <div class="muted dlroot" id="dl-root"></div>
   <div id="dl-list"></div>
@@ -320,12 +316,12 @@
     <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
     <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Jump to 10–90%</td></tr>
     <tr><td><kbd>0</kbd></td><td>Back to the start</td></tr>
-    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Back / forward 10 s (Shift: 30 s)</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Back / forward (10 s, Shift 30 s; change it in Settings → Playback)</td></tr>
     <tr><td><kbd>↓</kbd> <kbd>↑</kbd> or <kbd>J</kbd> <kbd>K</kbd></td><td>Next / previous track</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>↓</kbd> <kbd>↑</kbd> or <kbd>N</kbd> <kbd>P</kbd></td><td>Next / previous record</td></tr>
     <tr><td><kbd>L</kbd></td><td>Like</td></tr>
-    <tr><td><kbd>G</kbd></td><td>Grab: download this track</td></tr>
-    <tr><td><kbd>Shift</kbd>+<kbd>G</kbd></td><td>Download the whole release</td></tr>
+    <tr><td><kbd>G</kbd> or <kbd>Enter</kbd></td><td>Grab: download this track</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>G</kbd> or <kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Download the whole release</td></tr>
     <tr><td><kbd>F</kbd></td><td>Downloaded track: play your file or the online version</td></tr>
     <tr><td><kbd>Delete</kbd> twice</td><td>Delete the playing track's download (it goes to the Trash)</td></tr>
     <tr><td><kbd>S</kbd></td><td>Skim mode: each track plays a short stretch from partway in, then moves on</td></tr>
@@ -335,7 +331,7 @@
     <tr><td><kbd>C</kbd></td><td>Checking a download: switch between the original and the downloaded file (same point)</td></tr>
     <tr><td><kbd>Y</kbd> / <kbd>W</kbd></td><td>Checking a download while it plays: it's right / wrong (try another), then the next one to check</td></tr>
     <tr><td colspan="2" class="muted">In Downloads, after clicking a row: <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Y</kbd> yes, <kbd>X</kbd> no, <kbd>A</kbd> file / original, <kbd>Enter</kbd> details, <kbd>Esc</kbd> back to the player keys</td></tr>
-    <tr><td><kbd>Enter</kbd></td><td>Play the selected record</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>Before anything's playing: start from the selected record</td></tr>
     <tr><td><kbd>/</kbd></td><td>Search</td></tr>
     <tr><td><kbd>H</kbd></td><td>Search history</td></tr>
     <tr><td><kbd>D</kbd></td><td>Open on Discogs</td></tr>
@@ -363,14 +359,13 @@
   <div class="stab" data-tab="play">
     <h4>Skim</h4>
     <label>Start at <input id="s-skim-start" type="number" min="0" max="90" step="5"> % into the track</label>
-    <label>Play for <input id="s-skim-len" type="number" min="5" max="300" step="5"> seconds</label>
-    <label><input id="s-skim-across" type="checkbox"> Skim moves on to the next record after its last track</label>
+    <label><input id="s-skim-timed" type="checkbox"> Play for <input id="s-skim-len" type="number" min="5" max="300" step="5"> seconds, then the next track <span class="muted">(off: play from the start point to the end)</span></label>
     <h4>Playback</h4>
+    <label>← and → skip <input id="s-seek" type="number" min="1" max="120" step="1"> seconds, with Shift <input id="s-seek-big" type="number" min="1" max="600" step="5"> seconds</label>
     <label><input id="s-prefer-file" type="checkbox"> Play my downloaded file instead of YouTube when there is one</label>
     <label><input id="s-autogain" type="checkbox"> Auto gain: level tracks to <input id="s-target" type="number" min="-30" max="-5" step="1"> LUFS <span class="muted">(-20 leaves room to turn quiet YouTube videos up; turn the Mac up to suit)</span></label>
     <label><input id="s-ytauto" type="checkbox"> Level YouTube videos too <span class="muted">— measures each video once; loud ones play below full volume so quiet ones can be turned up</span></label>
     <label>YouTube volume (max) <input id="s-ytlevel" type="number" min="5" max="100" step="5"> % <span class="muted">— the most YouTube is ever turned up to</span></label>
-    <label><input id="s-autonext" type="checkbox"> Carry on to the next record when a record ends</label>
   </div>
   <div class="stab" data-tab="find" hidden>
     <h4>What to get and how hard to look</h4>
@@ -441,7 +436,7 @@
           <button type="button" id="sf-add" class="primary">Add folder</button></div>
         <div id="sf-addrow" class="sf-addrow" hidden><input id="sf-path" placeholder="Paste a folder's path, e.g. /Volumes/SFX/Music 4 (in Finder: right-click the folder, hold ⌥, Copy … as Pathname)"><button type="button" id="sf-ok">Add</button><button type="button" id="sf-cancel" class="ghost">Cancel</button></div>
         <table class="sft"><thead><tr><th scope="col" style="width:48%">Folder</th><th scope="col" style="width:14%">Drive</th><th scope="col" style="width:18%">Now</th><th scope="col" style="width:10%" class="r">Files</th><th scope="col" style="width:10%"><br></th></tr></thead><tbody id="sf-rows"></tbody></table>
-        <p class="muted">Digger's working folders (.slskd, .staging, _To check) are never shared. Adding or removing a folder means one rescan when you save; you stay shared while it runs. A folder on a drive that's unplugged is skipped until it's back.</p>
+        <p class="muted">Digger's working folders (.slskd, .staging, Check) are never shared. Adding or removing a folder means one rescan when you save; you stay shared while it runs. A folder on a drive that's unplugged is skipped until it's back.</p>
         <textarea id="d-share_extra" hidden></textarea>
         <h4>The Soulseek app</h4>
         <label>Its download folders <span class="muted">(one per line; leave blank to find them from the app's settings)</span>

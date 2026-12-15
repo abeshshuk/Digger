@@ -32,7 +32,7 @@ const S = {
   vidx: -1,          // video index within rel.videos
   shown: null,       // release detail shown in the deck (may differ from playing)
   skim: store.get("skim", false),
-  opts: Object.assign({ skimStart: 40, skimLen: 40, skimAcross: true, preferFile: true, autoNext: true, autoGain: true, target: -20, ytLevel: 100, ytAuto: true }, store.get("opts", {})),
+  opts: Object.assign({ seek: 10, seekBig: 30, skimStart: 40, skimLen: 40, skimTimed: true, skimAcross: true, preferFile: true, autoNext: true, autoGain: true, target: -20, ytLevel: 100, ytAuto: true }, store.get("opts", {})),
   similarStack: null,
   shuffle: store.get("shuffle", "off"), likedOnly: store.get("likedOnly", false), shuffleSeen: new Set(), shuffleHist: [],
 };
@@ -474,11 +474,13 @@ setInterval(() => {
   if (!P.cur || !P.playing) return;
   if (S.skim && d > 0) {
     const z = $("#skim-zone"), st = (S.opts.skimStart / 100) * d;
-    z.style.left = (st / d) * 100 + "%"; z.style.width = Math.min(100, (S.opts.skimLen / d) * 100) + "%";
+    const len = S.opts.skimTimed === false ? d - st : S.opts.skimLen;    // no time limit: from the start point to the end
+    z.hidden = S.opts.skimTimed === false;                               // nothing to mark when it just plays on
+    z.style.left = (st / d) * 100 + "%"; z.style.width = Math.min(100, (len / d) * 100) + "%";
     if (P.skimArmed) {
       P.skimArmed = false;
       if (t < st - 2) P.seek(st);
-      P.skimEnd = Date.now() + S.opts.skimLen * 1000;
+      P.skimEnd = S.opts.skimTimed === false ? 0 : Date.now() + S.opts.skimLen * 1000;
     } else if (P.skimEnd && t < 3 && P.lastT >= 5) {
       P.skimEnd = 0; toast("Back to the start — playing this one in full");   // you rewound to the top: don't skim it away
     } else if (P.skimEnd && Date.now() > P.skimEnd) { P.skimEnd = 0; nextTrack(true); }
@@ -551,18 +553,19 @@ async function load(reset = true) {
     S.items.push(...j.items.filter(x => !have.has(x.id)));
     S.total = j.total;
     if (S.mode === "local") { S.offset += j.items.length; S.done = j.items.length < 60; }
-    else if (S.mode === "bc") { S.done = !j.cursor || !j.items.length || j.cursor === S.bcCursor; S.bcCursor = j.cursor; }
+    else if (S.mode === "bc") { S.done = !j.cursor || j.cursor === S.bcCursor; S.bcCursor = j.cursor; }
     else if (liveShuffle) { S.pages = j.pages || 1; S.pageIdx++; S.done = S.pageIdx >= S.pageOrder.length; }
     else { S.pages = j.pages || 1; const cur = j.page || S.page; S.done = cur >= S.pages; S.page = cur + 1; }
     appendRows(start);
     // Discogs can only search one style at a time: with "all of these", its total is the rarest style's, not the match
-    $("#count").textContent = S.mode === "live" && j.lead ? `${S.items.length.toLocaleString()} found so far · checking ${S.total.toLocaleString()} ${j.lead} records for the other styles`
+    $("#count").textContent = S.mode === "live" && j.lead ? (S.done ? `${S.items.length.toLocaleString()} found · checked all ${S.total.toLocaleString()} ${j.lead} records on Discogs`
+        : `${S.items.length.toLocaleString()} found so far · checking ${S.total.toLocaleString()} ${j.lead} records for the other styles`)
       : `${S.total.toLocaleString()} records` + (S.mode === "live" && S.total >= 10000 ? " (Discogs shows the first 10,000 — narrow the years)" : "");
     $("#list-more").textContent = S.done ? (S.items.length ? "" :
       (S.mode === "local" && FAC.albums === 0 ? "Your library is empty: switch to Discogs mode (top left) to search all of Discogs. Everything you open, like or download is kept here." : "Nothing matches.")) : "";
     S.liveRun = start === 0 ? 0 : (S.liveRun || 0);
     if (S.mode === "live" && j.lead) S.liveRun += j.items.length;
-    if ((S.mode === "live" || S.mode === "ia") && !S.done && (j.items.length === 0 || (S.mode === "live" && j.lead && S.liveRun < 30))) {   // keep going until a screenful
+    if ((S.mode === "live" || S.mode === "ia" || S.mode === "bc") && !S.done && (j.items.length === 0 || (S.mode === "live" && j.lead))) {   // "all of these": go through every page Discogs has (Stop to end it)
       S.loading = false;
       if (S.stopped) { S.done = true; $("#list-more").textContent = `Stopped after page ${j.page || S.page - 1} of ${S.pages} · ${S.items.length} found.`; return; }
       liveProgress(j);
@@ -584,7 +587,7 @@ async function load(reset = true) {
 function liveProgress(j) {
   S.liveScanning = true;
   const el = $("#list-more");
-  el.innerHTML = `Searching ${S.mode === "ia" ? "the Internet Archive" : "Discogs"}… page ${j.page || S.page - 1} of ${S.pages}` +
+  el.innerHTML = `Searching ${S.mode === "ia" ? "the Internet Archive" : S.mode === "bc" ? "Bandcamp" : "Discogs"}… page ${j.page || S.page - 1} of ${S.pages}` +
     (j.lead ? ` (searching ${esc(j.lead)}, checking the other styles)` : "") +
     ` · ${S.items.length} found <a href="#" id="live-stop">Stop</a>`;
   $("#live-stop").onclick = e => { e.preventDefault(); S.stopped = true; el.textContent = "Stopping…"; };
@@ -811,7 +814,7 @@ function nextTrack(auto = false) {
   if (S.shuffle !== "track") for (let k = S.vidx + 1; k < vs.length; k++) if (canPlay(vs[k])) return playVideo(k);
   // a record you went to yourself where nothing would play: stay on it so you can read it
   if (auto && S.recManual && !S.recHeard) { S.shown = S.rel; renderDeck(); return toast("Nothing on this record will play, but here's its info", 3500); }
-  if (!auto || S.opts.autoNext || (S.skim && S.opts.skimAcross)) nextRecordIndex().then(i => playRecord(i, false, true));
+  nextRecordIndex().then(i => playRecord(i, false, true));      // always carry on: the next track, then the next record
 }
 function prevTrack() {
   if (!S.rel) return;
@@ -1108,7 +1111,8 @@ const KIND_URL = { seller: r => `https://www.discogs.com/seller/${r}/profile`, l
   collection: r => `https://www.discogs.com/user/${r}/collection`, wantlist: r => `https://www.discogs.com/wantlist?user=${r}`,
   label: r => `https://www.discogs.com/label/${r}`, artist: r => `https://www.discogs.com/artist/${r}`,
   master: r => `https://www.discogs.com/master/${r}`, release: r => `https://www.discogs.com/release/${r}`,
-  spotify: r => `https://open.spotify.com/${r.replace(":", "/")}` };
+  spotify: r => `https://open.spotify.com/${r.replace(":", "/")}`,
+  yt_playlist: r => `https://www.youtube.com/playlist?list=${r}` };
 let importPoll = null;
 async function renderSources() {
   let list = [];
@@ -1156,7 +1160,10 @@ $("#import-list").addEventListener("click", async e => {
     Object.assign(S.f, { source: b.dataset.srcShow, styles: [], nostyles: [], genre: "", country: "", year_from: "", year_to: "", label: "", artist: "", q: "", status: "all" });
     syncFilters(); $("#import-dlg").close(); return load();
   }
-  if (b.dataset.srcUpdate) return importUrl(KIND_URL[b.dataset.kind](b.dataset.ref));
+  if (b.dataset.srcUpdate) {                       // a kind Digger can't re-read (a DJ web run, say) says so instead of breaking
+    const f = KIND_URL[b.dataset.kind];
+    return f ? importUrl(f(b.dataset.ref)) : toast("This source can't be updated from here", 2500);
+  }
   if (b.dataset.srcRm) {
     if (!confirm("Remove this source? The records stay in your library; they just won't be grouped under it.")) return;
     await api("/api/source_remove", { id: +b.dataset.srcRm });
@@ -1349,7 +1356,7 @@ function setSkim(on) {
   document.body.classList.toggle("skim", on); $("#b-skim").classList.toggle("on", on);
   if (on && P.cur) { P.skimArmed = true; }
   else P.skimEnd = 0;
-  toast(on ? `Skim: ${S.opts.skimLen}s from ${S.opts.skimStart}%` : "Skim off");
+  toast(on ? (S.opts.skimTimed === false ? `Skim: from ${S.opts.skimStart}% to the end` : `Skim: ${S.opts.skimLen}s from ${S.opts.skimStart}%`) : "Skim off");
 }
 
 document.addEventListener("click", e => { const b = e.target.closest("button"); if (b && e.detail) b.blur(); }, true);
@@ -1362,8 +1369,8 @@ addEventListener("keydown", e => {
   const k = e.key;
   if (k === " ") { e.preventDefault(); if (!P.cur) nextTrack(); else P.toggle(); }
   else if (/^[0-9]$/.test(k)) { P.seek((+k / 10) * P.dur()); skimOff(); }    // you picked a spot: play this one in full
-  else if (k === "ArrowRight") { e.preventDefault(); P.seek(P.time() + (e.shiftKey ? 30 : 10)); }
-  else if (k === "ArrowLeft") { e.preventDefault(); P.seek(P.time() - (e.shiftKey ? 30 : 10)); }
+  else if (k === "ArrowRight") { e.preventDefault(); P.seek(P.time() + (e.shiftKey ? S.opts.seekBig || 30 : S.opts.seek || 10)); }
+  else if (k === "ArrowLeft") { e.preventDefault(); P.seek(P.time() - (e.shiftKey ? S.opts.seekBig || 30 : S.opts.seek || 10)); }
   else if ((k === "ArrowDown" && e.shiftKey) || k === "n" || k === "N") { e.preventDefault(); nextRecord(); }
   else if ((k === "ArrowUp" && e.shiftKey) || k === "p" || k === "P") { e.preventDefault(); $("#b-prevrel").click(); }
   else if (k === "ArrowDown" || k === "j") { e.preventDefault(); e.repeat ? nextTrack() : tap("next"); }
@@ -1384,7 +1391,7 @@ addEventListener("keydown", e => {
   else if (k === "d" || k === "D") { const r = S.shown || S.rel; if (r) open(r.discogs || r.bandcamp || r.archive, "_blank"); }
   else if (k === "/") { e.preventDefault(); $("#q").focus(); }
   else if (k === "h" || k === "H") { e.preventDefault(); toggleHist(); }
-  else if (k === "Enter") { playRecord(Math.max(0, S.sel)); }
+  else if (k === "Enter") { if (!P.cur) playRecord(Math.max(0, S.sel)); else if (e.shiftKey) grab(S.shown || S.rel, null, "release"); else grab(); }   // records play as you pick them, so Enter downloads (like G)
   else if (k === "?") $("#help").showModal();
   else if ((k === "c" || k === "C") && P.cmp) { const x = DL.items.find(i => i.id === P.cmp.id); if (x) playJob(x, !P.cmp.file); }
   else if ((k === "y" || k === "Y" || k === "w" || k === "W") && P.cmp) judgeJob(k.toLowerCase() === "y");
@@ -1645,11 +1652,12 @@ document.querySelectorAll("#mode button").forEach(b => b.onclick = async () => {
 // ------------------------------------------------------------ settings / help
 $("#btn-help").onclick = () => $("#help").showModal();
 $("#btn-settings").onclick = () => {
-  $("#s-skim-start").value = S.opts.skimStart; $("#s-skim-len").value = S.opts.skimLen;
-  $("#s-skim-across").checked = S.opts.skimAcross; $("#s-prefer-file").checked = S.opts.preferFile;
+  $("#s-skim-start").value = S.opts.skimStart; $("#s-skim-len").value = S.opts.skimLen; $("#s-skim-timed").checked = S.opts.skimTimed !== false;
+  $("#s-seek").value = S.opts.seek || 10; $("#s-seek-big").value = S.opts.seekBig || 30;
+  $("#s-prefer-file").checked = S.opts.preferFile;
   $("#s-autogain").checked = S.opts.autoGain; $("#s-target").value = S.opts.target; $("#s-ytlevel").value = S.opts.ytLevel;
   $("#s-ytauto").checked = S.opts.ytAuto;
-  $("#s-autonext").checked = S.opts.autoNext; $("#s-token").value = "";
+  $("#s-token").value = "";
   $("#s-token-state").textContent = FAC.token ? `Token saved${FAC.user ? " for " + FAC.user : ""}.` : "No token yet.";
   loadDS().catch(() => {});
   loadPhoneBox(); loadYT();
@@ -1669,8 +1677,9 @@ $("#settings").addEventListener("close", async () => {
   document.body.classList.remove("settings-page");
   railMark();
   if ($("#settings").returnValue !== "save") return;
-  S.opts = { skimStart: +$("#s-skim-start").value || 40, skimLen: +$("#s-skim-len").value || 40,
-    skimAcross: $("#s-skim-across").checked, preferFile: $("#s-prefer-file").checked, autoNext: $("#s-autonext").checked,
+  S.opts = { seek: Math.max(1, Math.min(120, +$("#s-seek").value || 10)), seekBig: Math.max(1, Math.min(600, +$("#s-seek-big").value || 30)),
+    skimStart: +$("#s-skim-start").value || 40, skimLen: +$("#s-skim-len").value || 40, skimTimed: $("#s-skim-timed").checked,
+    preferFile: $("#s-prefer-file").checked,
     autoGain: $("#s-autogain").checked, ytAuto: $("#s-ytauto").checked, target: Math.max(-30, Math.min(-5, +$("#s-target").value || -14)),
     ytLevel: Math.max(5, Math.min(100, +$("#s-ytlevel").value || 100)) };
   try { if (P.yt && P.cur) levelYouTube(P.yt, P.cur.v.alt || P.cur.v.id); } catch {}
@@ -1819,18 +1828,7 @@ async function refreshJobs(force) {
     const active = ACTIVE.reduce((n, k) => n + (j.counts[k] || 0), 0);
     const attention = (j.counts.check || 0) + (j.counts.choose || 0);
     $("#dl-count").textContent = active ? `${active}` : (attention ? `${attention}!` : (j.counts.done || 0));
-    // header strip: what's happening right now
-    const cur = j.items.find(x => ["downloading", "verifying", "searching"].includes(x.status));
-    $("#dlnow").classList.toggle("hidden", !cur);
-    if (cur) {
-      const pct = cur.status === "downloading" ? (cur.progress || 0) : null;
-      $("#dn-state").textContent = cur.status === "downloading" ? `${Math.round(pct)}%` : cur.status === "verifying" ? "checking" : "searching";
-      $("#dn-title").textContent = `${cur.artist} — ${cur.title || cur.release}`;
-      $("#dn-sub").textContent = (cur.status === "downloading" && cur.user ? `from ${cur.user}: ${(cur.file || "").split(/[\\/]/).pop()}` :
-        cur.query ? `search: ${cur.query}` : "") + (active > 1 ? `  ·  ${active - 1} more queued` : "");
-      $("#dn-fill").style.width = (pct || 0) + "%";
-      $("#dlnow .dn-bar").classList.toggle("indet", pct === null || pct === 0);
-    }
+    // (no header strip: each row has its own progress bar)
     $("#btn-dl").classList.toggle("busy", active > 0 || attention > 0);
     if (DL.open) renderDL();
     // update the release on screen if it has jobs
@@ -1850,8 +1848,8 @@ async function refreshJobs(force) {
 }
 // the tabs over the Downloads list: which jobs to show
 // four lanes (where a download is), then views that cut across them
-const DL_TABS = [["needs", "Needs you", "needs"], ["working", "Working", ["downloading", "searching", "verifying", "queued", "waiting"]],
-                 ["notfound", "Not found", ["notfound", "failed"]], ["done", "Done", ["done"]],
+const DL_TABS = [["working", "Active", ["downloading", "searching", "verifying", "queued", "waiting"]], ["done", "Done", ["done"]],
+                 ["needs", "Check", "needs"], ["notfound", "Not found", ["notfound", "failed"]],
                  ["all", "All", null], ["quality", "Library check", "quality"], ["locked", "Locked", "locked"], ["unliked", "Not liked", "unliked"]];
 const HIDDEN_TABS = ["quality", "locked", "unliked"];      // reached from Needs you and the Library check page, not the strip
 const DL_LANES = 4;
@@ -2008,9 +2006,34 @@ function dlSorted() {
   if (DL.tagf && DL.tagCounts[DL.tagf]) items = items.filter(x => jobTags(x).includes(DL.tagf)); else DL.tagf = null;
   items = dlSort(items);
   if (DL.tab === "needs") items = items.filter(x => x.status !== "done").concat(items.filter(x => x.status === "done"));   // sort inside Decide and Could be better
-  if (DL.group === "person") items = items.slice().sort((a, b) => (a.user || "~").localeCompare(b.user || "~"));
-  if (DL.group === "record") items = items.slice().sort((a, b) => String(a.album_id).localeCompare(String(b.album_id)));
+  if (DL.group) {                                  // groups in the chosen order; rows keep the row sort inside each group
+    const key = x => DL.group === "person" ? (x.user || "~") : String(x.album_id);
+    const label = x => DL.group === "person" ? (x.user || "~") : `${x.artist || ""} ${x.release || x.title || ""}`;
+    const n = new Map(); for (const x of items) n.set(key(x), (n.get(key(x)) || 0) + 1);
+    const gs = DL.gsort || "count";
+    items = items.slice().sort((a, b) => ((key(a) === "~") - (key(b) === "~"))      // "No one yet" last
+      || (gs === "count" ? n.get(key(b)) - n.get(key(a)) : 0)
+      || fold(label(a)).localeCompare(fold(label(b))) || key(a).localeCompare(key(b)));
+  }
   return items;
+}
+// the sort menu fits what you're looking at: group order when grouped, and only the row orders that mean something in this lane
+function sortOptions() {
+  const sel = $("#dl-sort"); if (!sel) return;
+  const opts = [];
+  if (DL.group) {
+    const g = DL.group === "person" ? "people" : "records";
+    opts.push(["g:count", `Sort: ${g} with most first`], ["g:name", `Sort: ${g} A–Z`]);
+  } else {
+    opts.push(["", "Sort: by status"]);
+    if (["needs", "done", "all"].includes(DL.tab)) opts.push(["cert_low", "Sort: least sure first"], ["cert_high", "Sort: most sure first"]);
+    if (["needs", "done", "all"].includes(DL.tab)) opts.push(["low_khz", "Sort: needs upscaling first"]);
+    if (DL.tab === "notfound") opts.push(["tries", "Sort: most tries first"]);
+    opts.push(["newest", "Sort: newest first"]);
+  }
+  const cur = DL.group ? "g:" + (DL.gsort || "count") : (opts.some(o => o[0] === DL.sort) ? DL.sort : "");
+  const html = opts.map(([v, t]) => `<option value="${v}"${v === cur ? " selected" : ""}>${t}</option>`).join("");
+  if (sel.dataset.sig !== html) { sel.innerHTML = html; sel.dataset.sig = html; }
 }
 const fold = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function dlWords() { return fold($("#dl-q").value).split(/\s+/).filter(Boolean); }
@@ -2019,6 +2042,7 @@ function dlSort(items) {
   const how = DL.sort || "";
   if (!how) return items;
   if (how === "newest") return items.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0) || b.id - a.id);
+  if (how === "tries") return items.slice().sort((a, b) => (b.attempts || 0) - (a.attempts || 0));
   if (how === "low_khz") {
     const low = items.filter(x => x.khz && x.khz < 19).sort((a, b) => a.khz - b.khz);
     return low.concat(items.filter(x => !(x.khz && x.khz < 19)));
@@ -2033,6 +2057,7 @@ const ACT = {
   reject: ["✗ No", "Not the track: delete this file, never use it again, and look for another (X)"],
   retry: ["↻ Retry", "Search again now instead of waiting (nothing is deleted or banned)"],
   pick: ["Pick file", "Choose which of the found files to download"],
+  replace: ["↻ Replace", "Look for another copy, never this one again. Yours stays until one arrives that is surer to be the track, or as sure and better quality (R)"],
   better: ["↻ Find better", "Look for a better copy: this file stays until one arrives and checks out (never this same file again)"],
   upscale: ["↑ Upscale", "Rebuild the missing top end with Apollo and file it as a WAV, '… [Apollo]' (2-3× the track's length). The original goes to _Kept"],
   cancel: ["Stop", "Stop this download"],
@@ -2041,8 +2066,8 @@ const ACT = {
 };
 const MORE = {
   reject_done: ["Wrong file: delete it and look for another", "reject"],
-  keep_retry: ["Not it, but keep it (filed like any download), look again", "keep_retry"],
-  keep_stop: ["Not it, but keep it (filed like any download), stop looking", "keep_stop"],
+  keep_retry: ["Keep but look again", "keep_retry"],
+  keep_stop: ["Keep and stop looking", "keep_stop"],
   by_sound: ["Find it inside its release, by sound", "by_sound"],
   yt_upscale: ["Use the cleanest YouTube upload (upscaled if it needs it)", "yt_upscale"],
   retry: ["Search again now", "retry"],
@@ -2050,55 +2075,63 @@ const MORE = {
   delete: ["Delete: to the Trash and off the list (no new search)", "delete"],
   msg: ["Message the person it came from", "msg"],
   clear: ["Remove from the list (files stay)", "clear"],
-  right_keep: ["It's fine as it is (take it off the list)", "right"],
+  right_keep: ["Yes, it's right (take it off the list as it is)", "right"],
   upscale: ["Upscale it with Apollo instead (rebuilds the missing top end)", "upscale"],
   buy: ["Find where to buy it", "buy"],
   again6: ["Search again", "retry"],
   better6: ["Find better", "better"],
 };
-const SIX = ["again6", "better6", "msg", "buy", "clear", "delete"];
+const SIX = ["again6", "keep_retry", "keep_stop", "buy"];       // Find better is a row button when it applies; Delete has its own button
 function sixOff(x, k) {           // the same six on every row; one that can't apply says why instead of vanishing
   const busy = ["searching", "downloading", "verifying"].includes(x.status);
   if (k === "again6" && busy) return "it's searching now";
   if (k === "better6" && !(x.status === "done" && x.path && !x.missing)) return "only for a finished file";
   if (k === "msg" && !x.user) return "no one yet";
+  if ((k === "keep_retry" || k === "keep_stop") && !(x.kind === "track" && x.path && !x.missing && ["check", "done"].includes(x.status) && !/^kept:/.test(String(x.album_id)))) return "only for a downloaded file";
   if (k === "clear" && (busy || x.status === "queued")) return "stop it first";
   return "";
 }
+// "1.2 MB/s · 40 s left" on a downloading row ("stalled" when nothing has moved for 30 s)
+function rateText(x) {
+  if (!x.bps) return "stalled";
+  const sp = x.bps >= 1048576 ? (x.bps / 1048576).toFixed(1) + " MB/s" : Math.max(1, Math.round(x.bps / 1024)) + " KB/s";
+  const e = x.eta, left = e == null ? "" : e < 60 ? `${Math.max(1, Math.round(e))} s left` : e < 3600 ? `${Math.round(e / 60)} min left` : `${(e / 3600).toFixed(1)} h left`;
+  return sp + (left ? " · " + left : "");
+}
 function jobActions(x) {
   if (x.missing) return `<button class="jb" data-act="retry" data-id="${x.id}" title="The file isn't there any more (moved or deleted outside Digger): look for it again">↻ Search again</button>` +
-    `<button class="jb icon" data-more="${SIX.join(",")}" data-id="${x.id}" title="More: Search again, Find better, Message, Where to buy, Off the list, Delete">⋯</button>`;
+    `<button class="jb del" data-act="delete" data-id="${x.id}" title="Take it off the list (the file is already gone)">Delete</button>` +
+    `<button class="jb icon" data-more="${SIX.join(",")}" data-id="${x.id}" title="More: Search again, Where to buy">⋯</button>`;
   const st = x.status, track = x.kind === "track", file = !!x.path;
   const yt = track && x.video_id && !/^(pos|bc|ia):/.test(String(x.video_id));
   const main = [], more = [];
   const low = st === "done" && x.khz && x.khz < 19, bad = st === "done" && (x.quality || []).length;
   if (st === "done") {
-    if (track && file) main.push(bad ? "better" : "right");
+    if (track && file) main.push("right", "replace");      // Yes, or Replace (wrong track or poor quality: yours stays until a surer or better copy arrives)
     if (low && track && file) more.push("upscale");
     if (file && track) more.push("reject_done", "keep_retry", "keep_stop");
-    if (bad) more.push("right_keep", "buy");
-    more.push("clear");
+    if (bad) more.push("buy");
   }
-  else if (st === "check") { main.push("right", "reject"); if (track) more.push("by_sound"); if (file && track) more.push("keep_retry", "keep_stop"); if (yt) more.push("yt_upscale"); more.push("buy", "cancel"); }
-  else if (st === "notfound" || st === "failed") { main.push("retry"); if (track) more.push("by_sound"); if (yt) more.push("yt_upscale"); more.push("buy", "cancel", "clear"); }
+  else if (st === "check") { main.push("right", file && track ? "replace" : "reject"); if (track) more.push("by_sound"); if (file && track) more.push("keep_retry", "keep_stop"); if (yt) more.push("yt_upscale"); }
+  else if (st === "notfound" || st === "failed") { main.push("retry"); if (track) more.push("by_sound"); if (yt) more.push("yt_upscale"); more.push("buy", "cancel"); }
   else if (st === "waiting") { main.push("searchnow"); if (yt) more.push("yt_upscale"); more.push("buy", "cancel"); }
   else if (st === "choose") { main.push("pick"); more.push("buy", "cancel"); }
-  else if (st === "cancelled" || st === "split") { more.push("retry", "buy", "clear"); }
+  else if (st === "cancelled" || st === "split") { more.push("retry", "buy"); }
   else { if (st === "queued") main.push("startnow"); main.push("cancel"); }      // queued, searching, downloading, verifying
-  if (x.user) more.push("msg");
   const kept = /^kept:/.test(String(x.album_id));
   const acBtn = /AcoustID (knows this as|hears)/.test((x.error || "") + " " + (x.certainty_why || "") + " " + (x.quality || []).join(" "))
     ? `<button class="jb" data-acname="${x.id}" title="It's the right track, AcoustID just names it differently: file it (or rename it) under AcoustID's name">Use AcoustID's name</button>` : "";
   const icons = (file && !x.missing && kept ? `<button class="jb" data-act="playfile" data-id="${x.id}" title="Play the file (it was kept, so there's no original to compare with)">Play</button>`
     : file && !x.missing ? `<button class="jb" data-act="ab" data-id="${x.id}" title="A/B: plays your file; press again to flip to the original (YouTube or Bandcamp) at the same point (A)">A/B</button>`
     : `<button class="jb" data-act="playorig" data-id="${x.id}" title="Play the original (YouTube or Bandcamp)">Play</button>`) +
-    `<button class="jb" data-act="info" data-id="${x.id}" title="Info: what happened, how sure, who has it (Enter)">Info</button>` +
     (file && !x.missing ? `<button class="jb" data-act="reveal" data-id="${x.id}" title="Show the file in Finder">Finder</button>` : "");
-  const btns = main.map(a => `<button class="jb${a === "right" ? " ok" : ""}" data-act="${a}" data-id="${x.id}" title="${esc(ACT[a][1])}">${ACT[a][0]}</button>` +
-    (a === "reject" && file && track ? `<button class="jb nomenu" data-more="keep_retry,keep_stop" data-id="${x.id}" title="Not the track you wanted, but keep the file: it's filed like any download, then Digger looks again or stops">Not it, keep it…</button>` : "")).join("");
-  DL.rare = DL.rare || {}; DL.rare[x.id] = more.filter(k => !SIX.includes(k) && !(k === "reject_done" && main.includes("reject")));
-  const dots = `<button class="jb icon" data-more="${SIX.join(",")}" data-id="${x.id}" title="More: Search again, Find better, Message, Where to buy, Off the list, Delete">⋯</button>`;
-  return icons + acBtn + btns + dots;
+  const btns = main.map(a => `<button class="jb${a === "right" ? " ok" : ""}" data-act="${a}" data-id="${x.id}" title="${esc(ACT[a][1])}">${ACT[a][0]}</button>`).join("");
+  DL.rare = DL.rare || {}; const shown = new Set([...SIX.map(k => MORE[k][1]), ...main]);
+  DL.rare[x.id] = [...new Set(more)].filter(k => !shown.has(MORE[k][1]) && !(k === "reject_done" && main.includes("replace")));
+  const dots = `<button class="jb icon" data-more="${SIX.filter(k => !sixOff(x, k) && !main.includes(MORE[k][1]) && !(st === "check" && (k === "again6" || k === "buy"))).concat(DL.rare[x.id]).join(",")}" data-id="${x.id}" title="More things to do with this one">⋯</button>`;
+  const del = `<button class="jb del" data-act="delete" data-id="${x.id}" title="Delete: the file goes to the Trash and the track comes off the list (no new search). Undo brings it back">Delete</button>`;
+  const active = ["queued", "waiting", "searching", "downloading", "verifying"].includes(st);     // Active: no ⋯
+  return icons + acBtn + btns + del + (active ? "" : dots);
 }
 function jobMenu(btn) {
   let m = $("#job-menu");
@@ -2142,6 +2175,7 @@ function renderDL() {
   if (sig === DL.sig) return;
   DL.sig = sig;
   $("#dl-sort").hidden = ["locked", "unliked", "quality"].includes(DL.tab);      // those tabs have their own order
+  sortOptions();
   $("#dl-delall").hidden = true;            // tick + Select all + Delete / Off the list do this now
   $("#dl-clear").hidden = true;
   const c = DL.counts;
@@ -2166,7 +2200,9 @@ function renderDL() {
   if (DL.tab === "locked") { $("#dl-list").innerHTML = renderLocked(); return; }
   if (DL.tab === "unliked") { $("#dl-list").innerHTML = renderUnliked(); return; }
   if (DL.tab === "quality") { renderQuality(); return; }
-  const all = dlSorted(), shown = all.slice(0, DL.limit || DL_PAGE);
+  const all = dlSorted();
+  if (DL.goto) { const i = all.findIndex(x => x.id === DL.goto); if (i >= (DL.limit || DL_PAGE)) DL.limit = Math.ceil((i + 1) / DL_PAGE) * DL_PAGE; }
+  const shown = all.slice(0, DL.limit || DL_PAGE);
   DL.shownIds = all.map(x => x.id);
   for (const id of [...DL.ticked]) if (!DL.items.some(x => x.id === id)) DL.ticked.delete(id);
   renderDlBar(all.length);
@@ -2187,7 +2223,7 @@ function renderDL() {
     return head + `<div class="job tickable${DL.expanded.has(x.id) ? " open" : ""}${DL.sel === x.id ? " sel" : ""}${DL.ticked.has(x.id) ? " ticked" : ""}${P.cur && P.cur.v.id === x.video_id ? " playing" : ""}" data-id="${x.id}"><input type="checkbox" class="jtick" data-tick="${x.id}" aria-label="Select ${esc(x.title || x.release || "")}"${DL.ticked.has(x.id) ? " checked" : ""}>${x.cover ? `<img class="jcover" src="${esc(x.cover)}" alt="" onerror="this.style.visibility='hidden'">` : `<div class="noimg jcover"></div>`}
       <div style="min-width:0"><div class="jt">${esc(x.artist)} — ${esc(x.title || x.release)}</div>
         <div class="js"><span class="st ${x.status}">${esc(x.status === "downloading" && x.progress ? Math.round(x.progress) + "%" : x.status)}</span>
-          ${x.kind === "release" ? "whole release · " : ""}${esc(x.origin)}${x.step ? " · search step " + x.step : ""}${(x.attempts || 0) > 1 ? ` · <span class="tries" title="How many times Digger has had a go at this one, by any route: automatic retries, Search again, someone coming back online or unlocking">tried ${x.attempts}×</span>` : ""}${sc}${khz}${when}</div>
+          ${x.status === "downloading" && x.bps != null ? `<span class="rate">${rateText(x)}</span> · ` : ""}${x.kind === "release" ? "whole release · " : ""}${esc(x.origin)}${x.step ? " · search step " + x.step : ""}${(x.attempts || 0) > 1 ? ` · <span class="tries" title="How many times Digger has had a go at this one, by any route: automatic retries, Search again, someone coming back online or unlocking">tried ${x.attempts}×</span>` : ""}${sc}${khz}${when}</div>
         ${stepBar(x)}
         ${(x.status === "done" ? x.quality || [] : []).map(t => `<div class="js qbad">${esc(t)}</div>`).join("")}
         ${x.error ? `<div class="js" title="${esc(x.error)}">${esc(x.error)}</div>` : ""}
@@ -2230,7 +2266,13 @@ document.addEventListener("change", e => {
   DL.lkSort = e.target.value; try { localStorage.setItem("lkSort", DL.lkSort); } catch {}
   DL.sig = ""; renderDL();
 });
-$("#dl-sort").onchange = e => { DL.sort = e.target.value; try { localStorage.setItem("dlSort", DL.sort); } catch {} renderDL(); };
+$("#dl-sort").onchange = e => {
+  const v = e.target.value;
+  if (v.startsWith("g:")) { DL.gsort = v.slice(2); store.set("dlGsort", DL.gsort); }
+  else { DL.sort = v; try { localStorage.setItem("dlSort", DL.sort); } catch {} }
+  DL.sig = ""; renderDL();
+};
+DL.gsort = store.get("dlGsort", "count");
 $("#dl-retry").onclick = async () => {
   const j = await api("/api/queue_retry", {});
   toast(j.retried ? `Trying ${j.retried} again` : "Nothing failed or not found to retry"); refreshJobs(true);
@@ -2246,6 +2288,8 @@ async function bySoundAll(which) {
   toast(j.started ? `Fetching ${j.started} release${j.started === 1 ? "" : "s"} to find tracks by sound` + (extra ? ". " + extra : "") : "Nothing to do" + (extra ? ": " + extra : ""), 5000);
   refreshJobs(true);
 }
+document.addEventListener("click", e => { if (e.target.closest("#note-gone")) document.querySelector('.rnav[data-go="lib"]').click(); });
+$("#dl-libcheck").onclick = () => { $("#dl-more-menu").hidden = true; document.querySelector('.rnav[data-go="lib"]').click(); };
 $("#dl-more").onclick = e => { e.stopPropagation(); $("#dl-more-menu").hidden = !$("#dl-more-menu").hidden; };
 document.addEventListener("click", e => { if (!e.target.closest("#dl-more")) $("#dl-more-menu").hidden = true; });
 $("#dl-pause").onclick = async () => { await api("/api/queue_pause", { paused: !DL.paused }); refreshJobs(true); };
@@ -2308,15 +2352,21 @@ $("#dl-list").addEventListener("click", async e => {
     return askFor(l.user, lockDraft({ jobs: [{ name: `${x.artist} - ${x.title || x.release}`, file: (l.path || "").split(/[\\/]/).pop(), better: true, ext: (l.ext || "").toUpperCase() }] }));
   }
   const ask = e.target.closest("[data-ask]");
-  if (ask) {
-    const x = DL.items.find(i => i.id === +ask.dataset.id); const l = x && x.locked.find(k => k.user === ask.dataset.ask); if (!l) return;
-    const file = (l.path || "").split(/[\\/]/).pop();
-    return askFor(l.user, `Hi! I'm looking for ${x.artist} - ${x.title || x.release} and found it in your share ("${file}"), but it's locked. Would you be up for unlocking it for me or sending it over? Happy to return the favour from my shares. Thanks!`);
-  }
+  if (ask) return openPerson(ask.dataset.ask);      // see everything they have first, then ask once
   const more = e.target.closest("[data-more]");
   if (more) return jobMenu(more);
+  // the title or the cover: open the record in Dig (the rest of the row opens Info)
+  const tc = !e.target.closest("[data-act],button,input,a") && e.target.closest("#dl-list .job .jt, #dl-list .job .jcover");
+  if (tc) {
+    const x = DL.items.find(i => i.id === +tc.closest(".job").dataset.id); if (!x) return;
+    if (/^kept:/.test(String(x.album_id))) return toast("A kept file has no record to open", 2000);
+    let rel; try { rel = await getRelease(x.album_id); } catch { return toast("Couldn't open that record"); }
+    document.querySelector('.rnav[data-go="dig"]').click();
+    S.shown = rel; renderDeck(); $("#deck").scrollTop = 0; return;
+  }
   const b = e.target.closest("[data-act]");
   if (!b) {
+    if (!e.target.closest("#dl-list .job .js")) return;        // only the text lines open Info, not the row's background
     const j = e.target.closest(".job"); if (!j) return;
     const id = +j.dataset.id;
     if (DL.expanded.has(id)) DL.expanded.delete(id); else DL.expanded.add(id);
@@ -2353,15 +2403,16 @@ async function jobAct(b) {
   if (act === "msg") { $("#job-menu").hidden = true; msgMode(true); await openThread(x.user); const t = $("#msg-text"); if (t) t.focus(); return; }
   // no "are you sure?": Delete and No can be undone for 10 seconds
   const res = await api(`/api/queue/${x.id}/${act === "startnow" || act === "searchnow" ? "retry" : act}`, {});
-  if (res && res.undo) { undoOffer(res.undo, `${{ right: "Confirmed", reject: "Turned down", delete: "Deleted", clear: "Took off the list", keep_retry: "Kept", keep_stop: "Kept" }[act] || "Done"} ${x.title || x.release || ""}`); refreshJobs(true); return; }
+  if (res && res.undo) { undoOffer(res.undo, `${{ right: "Confirmed", reject: "Turned down", replace: "Looking for another copy of", delete: "Deleted", clear: "Took off the list", keep_retry: "Kept", keep_stop: "Kept" }[act] || "Done"} ${x.title || x.release || ""}`); refreshJobs(true); return; }
   if (res && res.error) toast(res.error);
   else if (res && res.already) toast(`That exact file is already in _Kept (${res.already}) - not kept twice`);
-  else if (act === "keep_retry") toast("Kept and filed like any download (it's in Done) - looking for the track again", 3000);
-  else if (act === "keep_stop") toast("Kept and filed like any download (it's in Done) - stopped looking for this one", 3000);
+  else if (act === "keep_retry") toast("Kept (it's in Kept) - looking for the track again", 3000);
+  else if (act === "keep_stop") toast("Kept (it's in Kept) - stopped looking for this one", 3000);
   else if (act === "by_sound") toast("Fetching the release to find the track by its sound");
   else if (act === "yt_upscale") toast("Comparing YouTube uploads, then getting the cleanest (upscaled if it needs it) - a few minutes");
   else if (act === "right") toast("Confirmed — off the list", 1200);
   else if (act === "delete") toast(res && res.binned ? "In the Trash and off the list" : "Off the list", 1500);
+  else if (act === "replace") toast("Looking for another copy - yours stays until a surer or better one arrives", 3000);
   else if (act === "better") toast("Looking for a better copy - this one stays until one turns up");
   else if (act === "upscale") toast("Upscaling with Apollo - a few minutes. The original goes to _Kept");
   refreshJobs(true);
@@ -2944,7 +2995,7 @@ function railMark() {
   const page = window.matchMedia("(min-width: 761px)").matches && !document.body.classList.contains("mini");
   document.body.classList.toggle("dl-page", page && DL.open && !MSG.open);
   document.body.classList.toggle("sl-page", page && DL.open && MSG.open);
-  const go = document.body.classList.contains("settings-page") ? "set" : document.body.classList.contains("web-page") ? "web" : DL.open ? (MSG.open ? "sl" : DL.tab === "quality" ? "lib" : "dl") : "dig";
+  const go = document.body.classList.contains("settings-page") ? "set" : document.body.classList.contains("web-page") ? "web" : DL.open ? (MSG.open ? "sl" : "dl") : "dig";
   $("#panel-title").textContent = DL.open && !MSG.open && DL.tab === "quality" ? "Library check" : $("#panel-title").textContent === "Library check" ? "Downloads" : $("#panel-title").textContent;
   $("#rail-lib").textContent = LIB.n ? LIB.n : "";
   document.querySelectorAll(".rnav").forEach(b => b.classList.toggle("on", b.dataset.go === go));
@@ -2981,6 +3032,7 @@ function msgBadge(n) {
 }
 function msgMode(on) {
   MSG.open = on;
+  if ($("#dl-bar")) { $("#dl-bar").innerHTML = ""; DL.sig = ""; if (!on) setTimeout(() => { if (DL.open && !MSG.open) renderDL(); }, 0); }
   if (typeof railMark === "function") railMark();
   $("#dlpanel").classList.toggle("msgmode", on);
   $("#panel-title").textContent = on ? (document.body.classList.contains("sl-page") ? "Soulseek" : "Messages") : "Downloads";
@@ -3023,6 +3075,7 @@ async function loadSlShare() {
 function slPage() { return document.body.classList.contains("sl-page"); }
 async function loadConvs() {
   const v = $("#msg-list");
+  if (MSG.view === "people") return loadPeople();
   let j;
   try { j = await api("/api/messages"); } catch (e) { v.innerHTML = `<p class="muted pad">${esc(e.message)}</p>`; return; }
   if (MSG.user && !slPage()) return;
@@ -3048,7 +3101,7 @@ async function loadConvs() {
   MSG.order = convs.map(c => c.user);                                 // for Previous / Next chat, in this order
   const top = MSG.restore != null ? MSG.restore : v.scrollTop;
   MSG.restore = null;
-  v.innerHTML = `<div class="msort"><select id="msg-sort">
+  v.innerHTML = viewSwitch() + `<div class="msort"><select id="msg-sort">
       <option value="new">Newest first</option><option value="old">Oldest first</option>
       <option value="reply">Not replied first</option><option value="unread">Unread first</option>
       <option value="tried">Most downloads from them first</option><option value="name">Name A–Z</option><option value="banned">Banned first (then warned)</option><option value="warned">Warned first</option><option value="asks">Asking you to type a word first</option></select>
@@ -3069,7 +3122,7 @@ $("#msg-view").addEventListener("click", async e => {
     const r = await api("/api/messages_read_all", {}); toast(`Marked ${r.n} conversations read`, 1500);
     MSG.listSig = null; MSG.restore = $("#msg-list").scrollTop; loadConvs(); refreshJobs(true); return;
   }
-  const c = e.target.closest(".conv"); if (c) { MSG.listTop = $("#msg-list").scrollTop; return openThread(c.dataset.user); }
+  const c = e.target.closest(".conv"); if (c) { MSG.listTop = $("#msg-list").scrollTop; return c.classList.contains("person") ? openPerson(c.dataset.user) : openThread(c.dataset.user); }
   if (e.target.closest("#msg-back")) { MSG.user = null; MSG.listSig = null; MSG.restore = MSG.listTop || 0; $("#msg-thread").innerHTML = ""; loadConvs(); }
 });
 async function showUserInfo(user) {
@@ -3228,12 +3281,8 @@ function renderNotes() {
   const notes = [];
   const asks = Object.entries(MSG.asks || {});
   if (asks.length) notes.push(`<div class="note ask"><span><b>${asks.length === 1 ? esc(asks[0][0]) + " asks" : asks.length + " people ask"}</b> you to type a word to be whitelisted: ${asks.slice(0, 3).map(([u, w]) => `${esc(u)} “${esc(w)}”`).join(", ")}${asks.length > 3 ? "…" : ""}</span><button class="jb" data-note="1" ${asks.length === 1 ? `data-user="${esc(asks[0][0])}"` : 'data-sort="asks"'}>Open</button></div>`);
-  // bans, warnings and unread messages: one line
-  const av = DL.avoid || {}, bits = [];
-  if (av.banned) bits.push(`<button class="lnk bn" data-note="1" data-sort="banned" title="Digger won't download from them until you mark them sorted">${av.banned} banned you</button>`);
-  if (av.warned) bits.push(`<button class="lnk wn" data-note="1" data-sort="banned" title="Digger won't download from them until you mark them sorted">${av.warned} warned you</button>`);
-  if (MSG.unread) bits.push(`<button class="lnk" data-note="1" data-sort="unread">${MSG.unread} unread message${MSG.unread === 1 ? "" : "s"}</button>`);
-  if (bits.length) notes.push(`<div class="note${av.banned || av.warned ? " ban" : ""}"><span>${bits.join(" · ")}</span></div>`);
+  if (LIB && LIB.n && DL.tab !== "quality") notes.push(`<div class="note"><span><b>${LIB.n} file${LIB.n === 1 ? "" : "s"} gone from the drive</b> (moved or deleted outside Digger)</span><button class="jb" id="note-gone">Show</button></div>`);
+  // bans, warnings and unread messages live on the Soulseek page (its list header and the rail badge)
   $("#dl-notes").innerHTML = notes.join("");
 }
 
@@ -3451,14 +3500,18 @@ function showJob(id) {
   if (document.body.classList.contains("web-page")) { webPage(false); }
   if (!DL.open) $("#btn-dl").click();
   msgMode(false);
-  DL.tab = "all"; store.set("dlTab", "all"); $("#dl-q").value = ""; DL.expanded.add(id); DL.sig = "";
+  // open the lane the download is in (Not found, Needs you...), with no search or tag filter hiding it
+  const x = (DL.items || []).find(i => i.id === id);
+  const lane = !x ? "all" : needsYou(x) ? "needs" : (DL_TABS.find(t => Array.isArray(t[2]) && t[2].includes(x.status)) || ["all"])[0];
+  DL.tab = lane; store.set("dlTab", lane); $("#dl-q").value = ""; DL.tagf = null; DL.sel = id; DL.goto = id;
+  DL.expanded.add(id); DL.sig = "";
   dlTabs(); refreshJobs(true);
   let tries = 0;
   const find = () => {
     const el = document.querySelector(`#dl-list .job[data-id="${id}"]`);
-    if (el) { el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
+    if (el) { DL.goto = null; el.scrollIntoView({ block: "center" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
     else if (++tries < 20) setTimeout(find, 150);
-    else toast("That download isn't in the list any more");
+    else { DL.goto = null; toast("That download isn't in the list any more"); }
   };
   setTimeout(find, 100);
   railMark();
@@ -3529,7 +3582,7 @@ addEventListener("keydown", async e => {
   const next = ids[i + 1] ?? ids[i - 1];
   const fire = act => { const b = document.createElement("button"); b.dataset.act = act; b.dataset.id = x.id; return jobAct(b); };
   if ((k === "y" || k === "Y") && x.path && (x.status === "check" || x.status === "done")) { take(); await fire("right"); if (next) dlSelect(next); }
-  else if ((k === "x" || k === "X") && x.path && x.status === "check") { take(); await fire("reject"); if (next) dlSelect(next); }
+  else if ((k === "r" || k === "R" || k === "x" || k === "X") && x.path && ["done", "check"].includes(x.status) && x.kind === "track") { take(); await fire("replace"); if (next) dlSelect(next); }
   else if ((k === "a" || k === "A") && x.path) { take(); playJob(x, !(P.cmp && P.cmp.id === x.id && P.cmp.file)); }
   else if (k === "Enter") { take(); DL.expanded.has(x.id) ? DL.expanded.delete(x.id) : DL.expanded.add(x.id); DL.sig = ""; renderDL(); }
 }, true);
@@ -3629,14 +3682,13 @@ function jobTags(x) {
 }
 function renderDlBar(n) {
   const bar = $("#dl-bar"); if (!bar) return;
-  if (["locked", "unliked", "quality"].includes(DL.tab)) { bar.innerHTML = ""; return; }
+  if (["locked", "unliked", "quality"].includes(DL.tab) || (typeof MSG !== "undefined" && MSG.open)) { bar.innerHTML = ""; return; }
   const k = DL.ticked.size, allOn = n && DL.shownIds.every(id => DL.ticked.has(id));
   const tags = Object.entries(DL.tagCounts || {}).sort((a, b) => b[1] - a[1]);
   bar.innerHTML = `<label class="selall"><input type="checkbox" id="dl-selall"${allOn ? " checked" : ""}> Select all <span class="muted">${n}</span></label>` +
     (k ? `<span class="selbar"><b>${k} ticked</b>
       <button type="button" class="jb" data-bulk="retry">Search again</button>
       <button type="button" class="jb" data-bulk="better">Find better</button>
-      <button type="button" class="jb" data-bulk="clear">Off the list</button>
       <button type="button" class="jb danger" data-bulk="delete">Delete</button>
       <button type="button" class="tiny ghost" data-bulk="none">Untick</button></span>`
       : tags.map(([t, c]) => `<button type="button" class="tagchip${DL.tagf === t ? " on" : ""}" data-tagf="${esc(t)}">${esc(t)} <span class="num">${c}</span></button>`).join(""));
@@ -3676,12 +3728,10 @@ function infoBlock(x) {
   if (x.user) who.push(`<b>${esc(x.user)}</b> (it came from them)`);
   for (const g of lockedByUser(x.locked || [])) who.push(`<b>${esc(g.user)}</b> (friends only)`);
   const cv = x.user && DL.convs && DL.convs.get(x.user);
-  const rare = (DL.rare && DL.rare[x.id]) || [];
   return `<div class="jinfo">
     ${who.length ? `<div><span class="ih">Who has it</span> ${who.slice(0, 6).join(" · ")}${who.length > 6 ? ` · +${who.length - 6} more` : ""}</div>` : ""}
     ${cv && cv.last ? `<div><span class="ih">Messages</span> ${cv.last_in ? esc(x.user) + ": " : "You: "}${esc(cv.last.slice(0, 160))} <button type="button" class="tiny ghost" data-msguser="${esc(x.user)}">Open</button></div>` : ""}
     ${(x.attempts || 0) > 1 ? `<div><span class="ih">Tries</span> ${x.attempts}</div>` : ""}
-    ${rare.length ? `<div class="irare"><span class="ih">Also</span> ${rare.map(k => `<button type="button" class="tiny" data-act="${MORE[k][1]}" data-id="${x.id}">${esc(MORE[k][0])}</button>`).join(" ")}</div>` : ""}
   </div>`;
 }
 // ---- Working: which search it's on, what it searched, how many copies it turned down
@@ -3701,7 +3751,7 @@ function needsExtra() {
   const nl = lockOwners().filter(o => !o.banned).length, nu = DL.unliked ? DL.unliked.filter(x => x.why !== "release").length : 0;
   const sec = (k, t, n, body) => `<div class="dlgroup dlsec" data-sec="${k}" role="button" tabindex="0">${DL.openSec.has(k) ? "▾" : "▸"} ${t} <span class="num">${n}</span></div>` + (DL.openSec.has(k) ? `<div class="secbody">${body()}</div>` : "");
   if (!DL.unliked) loadUnliked();
-  return sec("locked", "People to ask: they have tracks you're after, locked to friends", nl, renderLocked) + sec("unliked", "Not liked", nu, renderUnliked);
+  return `<div class="dlgroup dlsec" data-openpeople role="button" tabindex="0">▸ People to ask <span class="num">${nl}</span> <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· on the Soulseek page</span></div>` + sec("unliked", "Not liked", nu, renderUnliked);
 }
 document.addEventListener("click", e => {
   const s2 = e.target.closest("[data-sec]"); if (!s2) return;
@@ -3734,11 +3784,11 @@ function lkThread(user, cv) {
 }
 
 // ---- Library check: files gone from the drive, and the nightly check
-const LIB = { n: 0 };
+var LIB = { n: 0 };      // var: renderNotes can run before this line
 async function libGone() {
   let j; try { j = await api("/api/library_gone"); } catch { return; }
   if (!DL.settings) { try { const d = await api("/api/dlsettings"); DL.settings = d.settings || d; } catch {} }
-  LIB.n = (j.gone || []).length; LIB.items = j.gone || []; railMark();
+  LIB.n = (j.gone || []).length; LIB.items = j.gone || []; railMark(); try { renderNotes(); } catch {}
   const box = $("#lib-gone"); if (!box) return;
   const night = !!(DL.settings ? DL.settings.library_nightly !== false : true);
   box.innerHTML = `<div class="libhead"><label><input type="checkbox" id="lib-night"${night ? " checked" : ""}> Check the whole library every night (about 4 am)</label>
@@ -3779,4 +3829,106 @@ document.addEventListener("click", async e => {
     const r = await api("/api/acoustid", { action: "rename_sure" });
     toast(r.error || `Renamed ${r.renamed} file${r.renamed === 1 ? "" : "s"}`, 3000); refreshJobs(true); qualityPoll();
   }
+});
+
+// ---- People: everyone you've tried to get tracks from, so one message can ask for everything they have
+MSG.view = store.get("msgView", "convs");
+function viewSwitch() {
+  return `<div class="seg mview" role="tablist"><button type="button" data-mview="convs" class="${MSG.view !== "people" ? "on" : ""}">Conversations</button><button type="button" data-mview="people" class="${MSG.view === "people" ? "on" : ""}">People</button></div>`;
+}
+async function loadPeople() {
+  const v = $("#msg-list");
+  let j; try { j = await api("/api/people"); } catch (e) { v.innerHTML = viewSwitch() + `<p class="muted pad">${esc(e.message)}</p>`; return; }
+  if (slPage()) loadSlShare();
+  const how = store.get("peopleSort", "want");
+  const by = {
+    want: (a, b) => b.want_n - a.want_n,
+    ready: (a, b) => (b.ready - a.ready) || (b.want_n - a.want_n),
+    never: (a, b) => (!!a.asked - !!b.asked) || (!!a.messaged - !!b.messaged) || (b.want_n - a.want_n),
+    replied: (a, b) => (b.replied - a.replied) || (b.unread - a.unread) || (b.want_n - a.want_n),
+    got: (a, b) => b.got - a.got,
+    name: (a, b) => a.user.localeCompare(b.user, undefined, { sensitivity: "base" }),
+  };
+  let ps = j.people.filter(p => p.banned !== "banned");
+  if (store.get("peopleHideAsked", false)) ps = ps.filter(p => !p.asked || p.replied);
+  ps.sort(by[how] || by.want);
+  MSG.people = new Map(j.people.map(p => [p.user, p]));
+  const sig = JSON.stringify([ps.map(p => [p.user, p.want_n, p.busy, p.asked, p.replied, p.unread]), how]);
+  if (sig === MSG.peopleSig && v.querySelector(".person")) return;
+  MSG.peopleSig = sig;
+  const opt = (k, t) => `<option value="${k}"${how === k ? " selected" : ""}>${t}</option>`;
+  const ready = ps.filter(p => p.ready && !p.asked).length;
+  v.innerHTML = viewSwitch() + `<div class="msort"><select id="people-sort">${opt("want", "Most tracks you want first")}${opt("ready", "Ready to ask first")}${opt("never", "Never messaged first")}${opt("replied", "Replied first")}${opt("got", "Most downloads from them first")}${opt("name", "Name A–Z")}</select>
+      <label class="muted"><input type="checkbox" id="people-hideasked"${store.get("peopleHideAsked", false) ? " checked" : ""}> Hide people I've asked</label>
+      <span class="muted">${ps.length} people · ${ready} ready to ask</span></div>` +
+    ps.map(p => `<div class="conv person${p.user === MSG.user ? " sel" : ""}" data-user="${esc(p.user)}">
+      <div style="min-width:0"><b>${esc(p.user)}</b> ${p.replied ? '<span class="lkst rep">Replied</span>' : p.asked ? `<span class="lkst ask">Asked ${new Date(p.asked * 1000).toLocaleDateString([], { day: "numeric", month: "short" })}</span>` : ""}
+        ${p.want_n ? (p.ready ? '<span class="lkst ok">Ready to ask</span>' : `<span class="lkst" title="Digger is still trying ${p.busy} of these: wait, so one message can cover everything">Still trying ${p.busy}</span>`) : ""}
+        ${p.unread ? ` <span class="ub">${p.unread}</span>` : ""}
+        <div class="muted ellip">${p.want_n ? `${p.want_n} track${p.want_n === 1 ? "" : "s"} you want${p.locked_n ? ` (${p.locked_n} locked)` : ""}: ${p.want.slice(0, 3).map(w => esc(w.name)).join(" · ")}${p.want_n > 3 ? " …" : ""}` : "nothing you still want"}${p.got ? ` · ${p.got} got from them` : ""}</div></div>
+      ${p.want_n ? `<button type="button" class="jb ok" data-askall="${esc(p.user)}" title="Open the chat with one message asking for all ${p.want_n} tracks of yours they have">Ask for all</button>` : ""}</div>`).join("");
+}
+document.addEventListener("click", async e => {
+  const mv = e.target.closest("[data-mview]");
+  if (mv) { MSG.view = mv.dataset.mview; store.set("msgView", MSG.view); MSG.listSig = MSG.peopleSig = null; return loadConvs(); }
+  const aa = e.target.closest("[data-askall]");
+  if (aa) {
+    e.stopPropagation();
+    const p = MSG.people && MSG.people.get(aa.dataset.askall); if (!p) return;
+    const jobs = p.want.map(w => ({ id: w.id, name: w.name, file: w.file, better: false, ext: (w.ext || "").toUpperCase() }));
+    MSG.ask = { user: p.user, ids: jobs.map(j => j.id) };
+    const text = lockDraft({ jobs }).replace("found a few tracks I've been looking for in your share, but they're locked:",
+      p.locked_n === p.want_n ? "found a few tracks I've been looking for in your share, but they're locked:" : "found a few tracks I've been looking for in your share, but couldn't get them:");
+    return askFor(p.user, text);
+  }
+}, true);
+document.addEventListener("change", e => {
+  if (e.target.id === "people-sort") { store.set("peopleSort", e.target.value); MSG.peopleSig = null; loadPeople(); }
+  if (e.target.id === "people-hideasked") { store.set("peopleHideAsked", e.target.checked); MSG.peopleSig = null; loadPeople(); }
+});
+
+// ---- one person: what they have that you want (play any of it), then Ask for all / They added me, then the chat
+async function openPerson(user) {
+  if (!MSG.open || MSG.view !== "people") { MSG.view = "people"; store.set("msgView", "people"); MSG.peopleSig = null; msgMode(true); }
+  if (!MSG.people || !MSG.people.has(user)) await loadPeople();
+  await openThread(user);
+  const p = MSG.people && MSG.people.get(user);
+  const th = $("#msg-thread"); if (!p || !th || MSG.user !== user) return;
+  const why = { locked: ["locked", "Friends only"], failed: ["failed", "Download failed"], better: ["better", "Lossless for your MP3"] };
+  const box = document.createElement("div"); box.className = "ppanel";
+  if (!store.get("ppOpen", true)) box.classList.add("folded");
+  box.innerHTML = p.want_n ? `<div class="pphead"><button type="button" class="ppfold" data-ppfold title="Show or hide the tracks (remembered)" aria-expanded="${store.get("ppOpen", true)}"><span class="ppcaret">▾</span> <b>${p.want_n} track${p.want_n === 1 ? "" : "s"} of yours they have</b></button>
+      ${p.ready ? '<span class="lkst ok">Ready to ask</span>' : `<span class="lkst">Still trying ${p.busy}</span>`}
+      ${p.got ? `<span class="muted">· ${p.got} got from them</span>` : ""}
+      <span class="sp"></span>${p.banned === "banned" ? '<span class="muted">They banned you</span>' : `<button type="button" class="jb ok" data-askall="${esc(user)}">Ask for all</button>`}
+      <button type="button" class="jb" data-lkfriend="${esc(user)}" title="They've added you as a friend: get their copies now">They added me</button></div>
+    <div class="pplist">${p.want.map((w, k) => `<div class="pprow"><button type="button" class="jb" data-pplay="${k}" title="Play it (the original, from your library)">Play</button>
+      <span class="ellip"><b>${esc(w.name)}</b> <span class="muted">${esc(w.file || "")}</span></span><span class="lkst ${why[w.why][0] === "better" ? "rep" : ""}">${why[w.why][1]}${w.ext ? " · " + esc(String(w.ext).toUpperCase()) : ""}</span></div>`).join("")}
+      ${p.want_n > p.want.length ? `<div class="muted">…and ${p.want_n - p.want.length} more</div>` : ""}</div>`
+    : `<div class="muted">Nothing of yours that you still want. ${p.got ? `You've got ${p.got} from them.` : ""}</div>`;
+  const head = th.querySelector(".mhead"); head ? head.after(box) : th.prepend(box);
+  box.addEventListener("click", ev => {
+    if (ev.target.closest("[data-ppfold]")) {
+      const open = box.classList.toggle("folded") === false; store.set("ppOpen", open);
+      box.querySelector("[data-ppfold]").setAttribute("aria-expanded", open); return;
+    }
+    const pl = ev.target.closest("[data-pplay]"); if (!pl) return;
+    const w = p.want[+pl.dataset.pplay]; if (!w) return;
+    playJob({ id: typeof w.id === "number" ? w.id : -1, album_id: w.album_id, video_id: w.video_id, title: w.name }, false);
+  });
+}
+// how many people are ready to ask, on the sidebar
+async function peopleCount() {
+  try { const j = await api("/api/people"); MSG.people = new Map(j.people.map(p => [p.user, p]));
+        const n = j.people.filter(p => p.ready && !p.asked && p.banned !== "banned").length;
+        const b = $("#rail-ready"); if (b) { b.textContent = n ? n + " to ask" : ""; b.hidden = !n; } } catch {}
+}
+setTimeout(peopleCount, 5000); setInterval(peopleCount, 300000);
+document.addEventListener("click", e => { if (e.target.closest("[data-openpeople]")) { e.preventDefault(); msgMode(true); MSG.view = "people"; store.set("msgView", "people"); MSG.peopleSig = null; loadConvs(); } });
+
+document.addEventListener("click", async e => {
+  const lf = e.target.closest(".ppanel [data-lkfriend]"); if (!lf) return;
+  lf.disabled = true;
+  const r = await api("/api/unlocked_by", { user: lf.dataset.lkfriend });
+  toast(r.error || `Getting ${r.queued || r.got || 0} of their copies`, 2500); refreshJobs(true); peopleCount();
 });

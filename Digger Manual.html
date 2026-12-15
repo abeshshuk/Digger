@@ -173,6 +173,7 @@
   <li><b>DJs</b>: other DJs ranked by how much of the seeds' records they play. It fills from what Digger has read; <b>Find more DJs</b> does a broad sweep, searching MixesDB for the 40 records the seeds share most (a couple of minutes).</li>
   <li>Every run is saved; click its name to rename it. <b>Use these seeds</b> copies them for a new run.</li>
   <li><b>Dig these N records</b> turns the run into a source, <i>Web · run name</i>, and opens it in Dig, where shuffle, likes and downloads work as usual. Find it again under Filters → Show → source.</li>
+  <li><b>First scan (Dec 2026)</b> is the original 17-seed scrape of 6,584 tracklists, with its 410 ranked DJs and 1,360 records.</li>
 </ul>
 <h3>The trail</h3>
 <p><b>Who plays it</b> on a record opens a panel on the right: the DJs and sets that play it. Click a DJ to see everything they play, most played first, with how many other DJs play each record; click Who plays it on one of those, and keep going. The breadcrumbs at the top go back to any step. On a record you can <b>Seed all</b> its DJs for your next run, or <b>Run from these DJs</b> straight away. A DJ opened from the trail is read from MixesDB only (seconds); a run reads all three sources.</p>
@@ -200,7 +201,7 @@
   <li><b>Wantlist</b>: when a track isn't found, its release is added to your Discogs wantlist, with a note naming the track ("Digger: not on Soulseek - …"), so you can buy the vinyl instead. Each release is added once. Releases already on your wantlist are left alone, so your own notes are kept. Nothing is removed if the track turns up later. Needs your Discogs token; turn it off in Settings → Downloads.</li>
 </ul>
 <h3>Checking the file is the right one</h3>
-<p>After downloading, Digger compares the file's audio fingerprint with the YouTube video. A match gets ✓; an unsure one gets ?; a different recording gets ✗ and waits in the Downloads panel for <i>It's right</i> or <i>Wrong — try another</i>. Until you confirm it, the file is left exactly as it came (original name, no tags, not converted) in a <code>_To check</code> folder inside your download folder; <i>It's right</i> then names, tags and files it, and <i>Wrong</i> deletes it. It copes with vinyl rips that run slightly fast or slow, and tells different mixes of the same song apart.</p>
+<p>After downloading, Digger compares the file's audio fingerprint with the YouTube video. A match gets ✓; an unsure one gets ?; a different recording gets ✗ and waits in the Downloads panel for <i>It's right</i> or <i>Wrong — try another</i>. Until you confirm it, the file is left exactly as it came (original name, no tags, not converted) in a <code>Check</code> folder inside your download folder (finished downloads sit in <code>Done</code>, <code>Could be better</code> or <code>Kept</code>, like the Downloads lanes); <i>It's right</i> then names, tags and files it, and <i>Wrong</i> deletes it. It copes with vinyl rips that run slightly fast or slow, and tells different mixes of the same song apart.</p>
 <p><b>How sure:</b> every filed or held download shows a certainty, e.g. <span style="color:#3a9d5d">96% sure</span>, from how closely it sounds like the video (hover it for the reason). 100% means you confirmed it yourself; files with no video to compare get 55%. Green is 85% and up, amber 50–84%, red below 50 — worth a listen. <i>Sort</i> at the top of the panel puts the least sure first.</p>
 <p>Two more choices for a file that isn't the track you wanted but is worth having: <b>Keep &amp; look again</b> keeps it under its own name in a <code>_Kept</code> folder and carries on looking; <b>Wrong — keep &amp; stop</b> keeps it the same way and stops looking for that track.</p>
 
@@ -285,7 +286,7 @@
 </ul>
 
 <h2 id="phone">iPhone app</h2>
-<p>Digger runs on your Mac and the phone gets its own app: Dig, Likes, Downloads and Messages tabs, a mini player above them and a full player that slides up. Open Digger on the phone from Settings → <b>Use on your iPhone</b> (scan the QR code), then Share → <b>Add to Home Screen</b>. The Home Screen icon signs itself in, so you only scan once.</p>
+<p>Digger runs on the Mac mini and the phone gets its own app: Dig, Likes, Downloads and Messages tabs, a mini player above them and a full player that slides up. Open Digger on the phone from Settings → <b>Use on your iPhone</b> (scan the QR code), then Share → <b>Add to Home Screen</b>. The Home Screen icon signs itself in, so you only scan once.</p>
 <ul>
   <li>Same Wi-Fi works straight away. Anywhere else needs Tailscale (free for personal use) on the Mac and the phone, signed into the same account and switched on.</li>
   <li>Chrome works too. <code>?desktop=1</code> on the address gives the full desktop version.</li>
@@ -293,12 +294,12 @@
 </ul>
 
 <h2 id="laptop">Using it from another Mac</h2>
-<p>You don't need to install Digger on a laptop: use the main Mac's Digger in the browser.</p>
+<p>You don't need to install Digger on a laptop: use the Mac mini's Digger in the browser.</p>
 <ol>
-  <li>On the main Mac, Settings → Devices → <b>Copy link for another Mac</b> (the Tailscale address with your access key).</li>
+  <li>On the mini, Settings → Devices → <b>Copy link for another Mac</b> (the Tailscale address with your access key).</li>
   <li>Open it on the laptop with Tailscale on. In Chrome: ⋮ → Cast, save and share → <b>Install page as app</b>. In Safari: File → <b>Add to Dock</b>.</li>
 </ol>
-<p>It's the same library, likes, runs and downloads; music plays on the laptop and downloads land on the main Mac. Any change to Digger shows up next time you open it. Browsers mark the page "Not secure" because it's plain http: over the Tailscale address the connection is encrypted by Tailscale anyway; on the home Wi-Fi address it isn't, so change passwords on the main Mac itself. <b>Settings → ↻ Restart Digger</b> works from any signed-in device; shutting Digger down only works on the main Mac itself.</p>
+<p>It's the same library, likes, runs and downloads; music plays on the laptop and downloads land on the mini. Any change to Digger shows up next time you open it. Browsers mark the page "Not secure" because it's plain http: over the Tailscale address the connection is encrypted by Tailscale anyway; on the home Wi-Fi address it isn't, so change passwords on the mini itself. <b>Settings → ↻ Restart Digger</b> works from any signed-in device; shutting Digger down only works on the mini.</p>
 
 <h2 id="youtube">YouTube likes</h2>
 <p>Optionally, every like in Digger is also liked on your YouTube account, and unliking removes it. It needs a free Google API key (steps in READ ME FIRST and in Settings → YouTube likes). YouTube allows about 200 likes a day this way; when the limit is reached Digger waits for the daily reset. You can also add the likes you made before connecting.</p>

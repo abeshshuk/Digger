@@ -48,8 +48,11 @@ def _req(url, data=None, timeout=25):
     try:
         r = urllib.request.urlopen(urllib.request.Request(url, data=body, headers=h), timeout=timeout)
         out = r.read()
+        t = re.search(rb"<title[^>]*>(.*?)</title>", out[:20000], re.S | re.I)
+        _req.last = f"HTTP {r.status} from {r.geturl()[:60]}: " + (t.group(1).decode("utf-8", "replace").strip()[:80] if t else (out[:60].decode("utf-8", "replace").strip() or "empty"))
     except urllib.error.HTTPError as e:
         out = b""
+        _req.last = f"HTTP {e.code}"
         if e.code not in (403, 429, 503):
             raise
     if data is None and b"data-tralbum" in out:            # an album page with its track data
@@ -67,16 +70,49 @@ def _req(url, data=None, timeout=25):
         except Exception:
             creq = None
     if creq:
+        # the Mac's own proxy settings (a VPN or a network that needs one): urllib follows them, curl doesn't by itself
+        px = urllib.request.getproxies()
+        if px.get("https") or px.get("http"):
+            kw0 = {"proxies": {"https": px.get("https") or px.get("http"), "http": px.get("http") or px.get("https")}}
+        else:
+            kw0 = {}
+
+        def pinned():
+            # curl's own resolver can read a stale /etc/resolv.conf on a Mac and dial a dead address, while Python
+            # (and the browser) ask the system: hand curl the address the system gives
+            import socket
+            host = urllib.parse.urlsplit(url).hostname
+            try:
+                ip = socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+            except OSError:
+                return {}
+            from curl_cffi import CurlOpt
+            return {CurlOpt.RESOLVE: [f"{host}:443:{ip}"], CurlOpt.IPRESOLVE: 1}
+
+        def go(method, **kw):
+            kw.update(kw0)
+            # a connection that hangs is often a broken IPv6 route (the browser quietly falls back): retry on IPv4
+            try:
+                return creq.request(method, url, impersonate="chrome", timeout=timeout, curl_options=pinned() or None, **kw)
+            except Exception as e:
+                if "timed out" not in str(e).lower() and "(28)" not in str(e):
+                    raise
+                from curl_cffi import CurlOpt
+                try:
+                    return creq.request(method, url, impersonate="chrome", timeout=timeout,
+                                        curl_options={CurlOpt.IPRESOLVE: 1}, **kw)
+                except Exception:
+                    raise RuntimeError(f"Bandcamp isn't answering Digger right now (it said {getattr(_req, 'last', 'nothing')}, "
+                                       f"then didn't connect{' through your proxy' if kw0 else ''}). Try again later") from None
         if data is None:                                   # a page (an album): Bandcamp turned Python away
-            r2 = creq.get(url, impersonate="chrome", timeout=timeout)
+            r2 = go("GET")
             if r2.status_code == 200 and r2.content:
                 return r2.content
             if r2.status_code == 429:
                 raise RuntimeError("Bandcamp is limiting how fast Digger can open pages - try again in a minute")
             out = r2.content
         else:
-            r2 = creq.post(url, json=data, impersonate="chrome", timeout=timeout,
-                           headers={"Origin": "https://bandcamp.com", "Referer": "https://bandcamp.com/discover"})
+            r2 = go("POST", json=data, headers={"Origin": "https://bandcamp.com", "Referer": "https://bandcamp.com/discover"})
             if r2.content.lstrip()[:1] in (b"{", b"["):
                 return r2.content
             out = r2.content
@@ -98,7 +134,16 @@ def discover(c, tags, sort="top", fmt="", cursor="*", size=60):
     body = {"category_id": FORMATS.get((fmt or "").lower(), 0), "tag_norm_names": [norm_tag(t) for t in tags if t],
             "geoname_id": 0, "slice": SORTS.get(sort, "top"), "time_facet_id": None, "cursor": cursor or "*",
             "size": size, "include_result_types": ["a", "s"]}
-    j = json.loads(_req("https://bandcamp.com/api/discover/1/discover_web", body))
+    # each page is remembered for two weeks, so the same search carries on where it was
+    c.execute("CREATE TABLE IF NOT EXISTS dg_live_cache (key TEXT PRIMARY KEY, data TEXT, at REAL)")
+    ckey = "bc:" + json.dumps(body, sort_keys=True)
+    hit = c.execute("SELECT data FROM dg_live_cache WHERE key=? AND at > ?", (ckey, time.time() - 14 * 86400)).fetchone()
+    if hit:
+        j = json.loads(hit[0])
+    else:
+        j = json.loads(_req("https://bandcamp.com/api/discover/1/discover_web", body))
+        if j.get("results"):
+            c.execute("INSERT OR REPLACE INTO dg_live_cache VALUES (?,?,?)", (ckey, json.dumps(j), time.time()))
     items = []
     for r in j.get("results") or []:
         url = (r.get("itemUrl") or "").split("?")[0]
@@ -343,3 +388,55 @@ def find_track(artist, title):
             return {"id": r["id"], "url": url, "duration": tr.get("duration"),
                     "name": f"{r.get('band_name')} - {r.get('name')}"}
     return None
+
+
+# ------------------------------------------------------------------ "if you like this, you may also like"
+ALSO_DAYS = 14
+
+
+def _also_from_page(page):
+    """The also-bought albums on an album page: [(album id, title, artist, band id, url, cover, fans)], most fans first."""
+    out = []
+    for m in re.finditer(r'<li class="recommended-album footer-(cc|ar|bcw)"(.*?)</li>', page, re.S):
+        kind, b = m.group(1), m.group(2)
+        g = lambda k: (re.search(k + r'="([^"]*)"', b) or [None, ""])[1]
+        href = (re.search(r'class="album-link" href="([^"?]+)', b) or [None, ""])[1]
+        img = (re.search(r'<img class="album-art" src="([^"]+)"', b) or [None, ""])[1]
+        fans = re.search(r"supported by (\d+) fans", b)
+        if g("data-albumid") and href:
+            out.append((g("data-albumid"), htmlmod.unescape(g("data-albumtitle")), htmlmod.unescape(g("data-artist")),
+                        g("data-artistid"), href, img.replace("_1x1_120", "_9") if img else None,
+                        int(fans.group(1)) if fans else 0, kind))
+    out.sort(key=lambda x: ({"cc": 0, "ar": 1}.get(x[7], 2), -x[6]))   # its buyers' other buys first, then the label's picks
+    return out
+
+
+def also_bought(c, aid):
+    """Records the buyers of this Bandcamp record also bought (read from its page once a fortnight), saved to the
+    library as basic records like Discover's. -> [album ids]"""
+    _schema(c)
+    if "also" not in [r[1] for r in c.execute("PRAGMA table_info(dg_bc_album)")]:
+        c.execute("ALTER TABLE dg_bc_album ADD COLUMN also TEXT")
+        c.execute("ALTER TABLE dg_bc_album ADD COLUMN also_at REAL")
+    row = c.execute("SELECT url, also, also_at FROM dg_bc_album WHERE album_id=?", (aid,)).fetchone()
+    if not row or not row[0]:
+        return []
+    if row[1] and row[2] and time.time() - row[2] < ALSO_DAYS * 86400:
+        return json.loads(row[1])
+    page = _req(row[0]).decode("utf-8", "ignore")
+    ids = []
+    for alb, title, artist, band, url, cover, fans, kind in _also_from_page(page):
+        bid = f"bc:a{alb}"
+        c.execute("""INSERT INTO albums (discogs_release_id, artist, title, cover_image_url, format) VALUES (?,?,?,?, 'Bandcamp')
+                     ON CONFLICT(discogs_release_id) DO UPDATE SET cover_image_url=COALESCE(cover_image_url, excluded.cover_image_url)""",
+                  (bid, artist, title, cover))
+        c.execute("""INSERT INTO dg_bc_album (album_id, url, band_id) VALUES (?,?,?)
+                     ON CONFLICT(album_id) DO UPDATE SET band_id=COALESCE(band_id, excluded.band_id)""",
+                  (bid, url, int(band) if str(band).isdigit() else None))
+        c.execute("INSERT OR IGNORE INTO dg_release_meta (album_id, origin) VALUES (?, 'bandcamp')", (bid,))
+        if bid != aid and bid not in ids:
+            ids.append(bid)
+    c.execute("UPDATE dg_bc_album SET also=?, also_at=? WHERE album_id=?", (json.dumps(ids), time.time(), aid))
+    c.commit()
+    return ids
+

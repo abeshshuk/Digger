@@ -342,7 +342,10 @@ def friends_yml(names):
     return ("# Written by Digger: your Soulseek friends (Settings > Soulseek > Friends). Edits here are replaced.\n"
             "transfers:\n  groups:\n    user_defined:\n      friends:\n        upload:\n          priority: 100\n"
             "          strategy: firstinfirstout\n          slots: 10\n        members:" + members + "\n"
-            "shares:\n  filters:" + "".join(f"\n    - {json.dumps(r)}" for r in SHARE_FILTERS) + "\n")
+            "shares:\n  filters:" + "".join(f"\n    - {json.dumps(r)}" for r in SHARE_FILTERS) + "\n"
+            # don't relay other people's searches to "children" on the distributed network: that traffic is what
+            # slskd kept running out of memory on (exit -6), and it does nothing for your own downloads or sharing
+            "soulseek:\n  distributed_network:\n    disable_children: true\n")
 
 
 # files never shared, whatever folder they're in: slskd's usual junk, and YouTube rips (Digger names them "[YT]" or

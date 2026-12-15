@@ -1,12 +1,13 @@
 {
- "version": "2026.12.14.1",
- "date": "14 Dec 2026",
+ "version": "2026.12.15.1",
+ "date": "15 Dec 2026",
  "notes": [
-  "Downloads rebuilt: four lanes (Working, Needs you, Not found, Done), Yes / No with Undo, tags, tick boxes, Info on every row",
-  "Library check page: files gone from the drive, and a nightly check",
-  "AcoustID: checks every download's name by its sound, and renames when it's sure",
-  "Your phone works as a remote for the Mac, and its Downloads page matches the Mac's",
-  "Import Spotify playlists; whole-album videos get the whole release; Discogs searches remembered",
-  "Soulseek: add friends, spot when someone unlocks for you, YouTube rips are never shared"
+  "Download folder sorted like the Downloads lanes: Done, Could be better, Check, Kept",
+  "Downloads: lanes Active, Done, Check, Not found; Yes / Replace / Delete on every file; speed and time left while downloading",
+  "Replace: looks for a surer or better copy and keeps yours until one arrives",
+  "Soulseek People (Mac and phone): everyone with tracks you want, play them, one message for all",
+  "Click 'not found' on a record to jump to it in Downloads; click a download's title to open its record",
+  "Search finds track names too; Discogs 'all of these' checks every page; Library counts only records you've kept or liked",
+  "slskd uses less memory and stops relaying other people's searches (it kept crashing)"
  ]
 }

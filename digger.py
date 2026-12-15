@@ -763,8 +763,10 @@ def browse_where(c, p, skip=()):
         where.append("a.format LIKE ?"); args.append(f"%{one('format')}%")
     if one("q"):
         for w in one("q").split():
-            where.append("(a.artist LIKE ? OR a.title LIKE ? OR a.label LIKE ? OR a.catalog_number LIKE ?)")
-            args += [f"%{w}%"] * 4
+            # each word: the release's artist, title, label or cat no., or any of its track titles
+            where.append("(a.artist LIKE ? OR a.title LIKE ? OR a.label LIKE ? OR a.catalog_number LIKE ?"
+                         " OR EXISTS (SELECT 1 FROM tracks t WHERE t.album_id=a.discogs_release_id AND t.title LIKE ?))")
+            args += [f"%{w}%"] * 5
     excl = [x for x in p.get("exclude", []) if x]
     if excl:
         where.append(f"a.discogs_release_id NOT IN ({','.join('?' * len(excl))})")
@@ -1138,7 +1140,19 @@ def unplayable(c, ids):
 def bandcamp_search(c, p):
     one = lambda k: (p.get(k) or [""])[0].strip()
     tags = [s for s in p.get("style", []) if s] + [g for g in p.get("genre", []) if g]
-    r = bandcamp.discover(c, tags, one("bc_sort") or "top", one("bc_format"), one("cursor") or "*")
+    yf, yt = int(one("year_from") or 0), int(one("year_to") or 9999)
+    cursor = one("cursor") or "*"
+    r = bandcamp.discover(c, tags, one("bc_sort") or "top", one("bc_format"), cursor)
+    if yf or yt < 9999:          # Bandcamp can't filter by year: keep its releases from those years, reading on a few pages
+        kept, pages = [], 0
+        while True:
+            kept += [i for i in r["items"] if i.get("year") and yf <= i["year"] <= yt]
+            pages += 1
+            if len(kept) >= 20 or pages >= 6 or not r.get("cursor") or r["cursor"] == cursor:
+                break
+            cursor = r["cursor"]
+            r = bandcamp.discover(c, tags, one("bc_sort") or "top", one("bc_format"), cursor)
+        r["items"] = kept
     ids = [i["id"] for i in r["items"]]
     ss = states_of(c, ids)
     for i in r["items"]:
@@ -1306,6 +1320,12 @@ def similar(c, aid, limit=30, unplayed=False, offset=0):
     a = c.execute("SELECT * FROM albums WHERE discogs_release_id=?", (aid,)).fetchone()
     if not a:
         return []
+    bc_first = []
+    if str(aid).startswith("bc:a") and offset == 0:  # Bandcamp: what its buyers also bought leads the list
+        try:
+            bc_first = bandcamp.also_bought(c, aid)
+        except Exception as e:
+            print("Bandcamp also-bought:", e)
     st = [r[0] for r in c.execute("""SELECT s.style_id FROM album_styles s JOIN
              (SELECT style_id, COUNT(*) n FROM album_styles GROUP BY style_id) f ON f.style_id=s.style_id
              WHERE s.album_id=? ORDER BY f.n""", (aid,))]
@@ -1349,7 +1369,7 @@ def similar(c, aid, limit=30, unplayed=False, offset=0):
         q("SELECT discogs_release_id FROM albums WHERE ABS(COALESCE(released_year,0)-?)<=2 LIMIT 1500", (a["released_year"],))
     cand.discard(aid)
     if not cand:
-        return []
+        return bc_rows(c, bc_first)
     cl = list(cand)
     rows = c.execute(f"""SELECT a.*, (SELECT COUNT(*) FROM album_videos v WHERE v.album_id=a.discogs_release_id) nvideos
                          FROM albums a WHERE discogs_release_id IN ({','.join('?' * len(cl))})""", cl).fetchall()
@@ -1391,7 +1411,27 @@ def similar(c, aid, limit=30, unplayed=False, offset=0):
         out.append(d)
         if len(out) >= want:
             break
+    if bc_first:
+        first = bc_rows(c, bc_first)
+        seen = {x["id"] for x in first}
+        out = first + [x for x in out if x["id"] not in seen]
     out = out[offset:]
+    return out
+
+
+def bc_rows(c, ids):
+    """Bandcamp also-bought records as list rows, in the order Bandcamp gave them."""
+    if not ids:
+        return []
+    rows = {r["discogs_release_id"]: r for r in c.execute(f"""SELECT a.*, (SELECT COUNT(*) FROM album_videos v
+                WHERE v.album_id=a.discogs_release_id) nvideos FROM albums a WHERE discogs_release_id IN ({','.join('?' * len(ids))})""", ids)}
+    sty, st = styles_of(c, ids), states_of(c, ids)
+    out = []
+    for i in ids:
+        if i in rows:
+            d = row_out(rows[i], sty, st)
+            d["also_bought"] = True
+            out.append(d)
     return out
 
 
@@ -2557,6 +2597,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def post_unlocked_by(self, c, body, parts, u, ep):
         return downloads.unlocked_by(c, str(body.get("user") or ""))
 
+    def get_people(self, c, p, parts, u, ep):
+        out = downloads.people_list(c)
+        try:
+            convs = {v["user"]: v for v in messages.conversations(c)["convs"]}
+        except Exception:
+            convs = {}
+        for x in out:
+            v = convs.get(x["user"]) or {}
+            x["replied"] = bool(v.get("last_in") and x["asked"] and (v.get("last_at") or 0) > x["asked"])
+            x["unread"] = v.get("unread", 0)
+            x["messaged"] = bool(v.get("n"))
+            x["banned"] = (v.get("banned") or {}).get("kind")
+        return {"people": out}
+
     def get_library_gone(self, c, p, parts, u, ep):
         out = downloads.library_gone(c)
         r = c.execute("SELECT value FROM dg_settings WHERE key='library_last'").fetchone()
@@ -2800,6 +2854,7 @@ GET_ROUTES = [            # endpoint, extra condition, Handler method: first mat
     ("remote_cmds", None, "get_remote_cmds"),
     ("unlock_checks", None, "get_unlock_checks"),
     ("library_gone", None, "get_library_gone"),
+    ("people", None, "get_people"),
     ("friends", None, "get_friends"),
     ("remote_now", None, "get_remote_now"),
 ]
